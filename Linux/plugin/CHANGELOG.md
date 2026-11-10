@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - Fixed: long dictations no longer pick up phantom sentences such as "Thanks
   for watching!" or repeated words. Voxtype's transcribe-while-you-talk
@@ -32,14 +32,15 @@
   Arrows browse the looks, Enter keeps one, 1–5 jump between tabs. Look names
   are set in Instrument Serif (bundled, SIL OFL; see THIRD_PARTY_NOTICES.md).
 
-- New: the pill is optional (Key, language & pill › Show pill); with it off,
+- New: the pill is optional (Pill tab › Show pill); with it off,
   the recording glow and sounds alone show that Softly is listening.
 - New: recording glow. While you dictate, light rises inside the focused
   window (or every window on that screen) and swells with your voice. 51
   looks: haze, textures, ASCII and symbol type, ASCII FX (adapted from
   ascii-diorama, MIT; see THIRD_PARTY_NOTICES.md), patterns and shapes, and
-  particles. Pick one under Key, language & pill › Glow look, paste one from
-  the Glow Lab, or switch the glow off. It also follows Superwhisper when
+  particles. Pick one on the panel's Glow tab, paste one copied from the Glow
+  Lab (https://denonmaryland.github.io/softly/glow-lab/), or switch the glow
+  off there. It also follows Superwhisper when
   Omarchy's dictation keys run it (`bin/softly-glow-watch`; level only, no
   audio kept). The shader is `glow/glow.frag`; rebuild `glow.frag.qsb` with
   `glow/build-shader.sh` after editing it.

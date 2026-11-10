@@ -41,6 +41,7 @@ Free, open-source dictation with the same quiet backlit pill on macOS, Windows a
 - **Your microphone**, picked in Shortcut on the Mac and Windows.
 - **Music pauses** while you talk and picks up afterwards.
 - **Eleven pill styles**, or the Omarchy theme on Linux.
+- **A recording glow** on Omarchy: light inside the window you're talking into that swells with your voice, in 51 looks. Design your own in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/).
 
 ### The speech models
 
@@ -67,7 +68,7 @@ For any language other than English, Fast and Balanced switch to their multiling
 <tr>
 <td valign="top">Menu-bar app in Swift. whisper.cpp with Metal, Parakeet on the Neural Engine through FluidAudio, a SwiftUI pill in a non-activating panel, paste through ⌘V. A window with Home, Speech, Words, Shortcut, Look and About. <a href="#the-mac-app">Below.</a></td>
 <td valign="top">Tray app in .NET 8 and WPF. Whisper.net on Vulkan when the GPU allows it, Parakeet through sherpa-onnx, a low-level hook on Right Alt, WASAPI capture, the same window. <a href="Windows/README.md">Windows/README.md</a></td>
-<td valign="top">An Omarchy plugin on Voxtype: the pill follows your theme, and a bar popover holds status, the model, the switches, recent dictations, and pages for words and fixes and for key, language and pill. <a href="https://github.com/denonmaryland/omarchy-softly">omarchy-softly</a></td>
+<td valign="top">An Omarchy plugin on Voxtype: the pill follows your theme, a recording glow lights the window you're talking into, and a bar panel has tabs for the glow's looks, the pill, voice (model, key, language, switches), words and fixes, and recent dictations. <a href="https://github.com/denonmaryland/omarchy-softly">omarchy-softly</a></td>
 </tr>
 </table>
 
@@ -79,7 +80,7 @@ The shared logic is written once per language and tested the same way on each pl
 
 ## Updates
 
-Every copy checks GitHub Releases quietly a few hours apart and offers the new build in About (Mac and Windows) or the bar popover (Linux). To ship one: `scripts/release.sh X.Y.Z` bumps the version on all three platforms, tags, and pushes; GitHub Actions builds the Mac app, the Windows app and the Omarchy plugin, attaches them to the release, and publishes the plugin to its own repo.
+Every copy checks GitHub Releases quietly a few hours apart and offers the new build in About (Mac and Windows) or the bar panel's Recent tab (Linux). To ship one: `scripts/release.sh X.Y.Z` bumps the version on all three platforms, tags, and pushes; GitHub Actions builds the Mac app, the Windows app and the Omarchy plugin, attaches them to the release, and publishes the plugin to its own repo.
 
 <br>
 
@@ -150,7 +151,8 @@ Sources/Softly/              App: menu bar, hotkey, mic, Whisper and Parakeet, p
 Tests/DictationCoreTests/    Unit tests for the core (also run on Linux)
 Windows/                     Softly for Windows (.NET 8, WPF, Whisper.net, sherpa-onnx); own README
 Linux/plugin/                The Omarchy plugin, published to github.com/denonmaryland/omarchy-softly
-Linux/tests/                 Tests for the plugin's fix script
+Linux/tests/                 Tests for the plugin's helpers, glow looks and the Glow Lab page
+site/                        Softly's site (GitHub Pages), with the Glow Lab under site/glow-lab/
 Resources/                   Info.plist, open/close sound cues
 scripts/build-app.sh         Builds and signs "Softly.app"
 scripts/fetch-model.sh       Downloads and verifies the default Whisper model

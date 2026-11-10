@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "io.github.denonmaryland.softly",
   "name": "Softly",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "author": "denonmaryland",
-  "description": "Tap a key, speak, tap again: local Whisper dictation through Voxtype with a quiet backlit pill, plus a bar popover for sounds, vocabulary, recent transcripts and status.",
+  "description": "Tap a key, speak, tap again: local Whisper dictation through Voxtype with a quiet backlit pill and a recording glow, plus a bar panel for glow looks, sounds, vocabulary, recent transcripts and status.",
   "kinds": [
     "service",
     "bar-widget"
@@ -15,7 +15,7 @@
   },
   "barWidget": {
     "displayName": "Softly",
-    "description": "Sounds, vocabulary and dictation status",
+    "description": "Glow looks, sounds, vocabulary and dictation status",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "right",

@@ -5,7 +5,8 @@
 The ASCII FX glow looks (glow/glow.frag modes 25 to 34) adapt techniques from
 ascii-diorama, https://github.com/JDhruv14/ascii-diorama (commit 3d3278a):
 edge-direction glyphs, the grass rule and colour grading constants. None of its
-assets are included.
+assets are included. The Glow Lab page on Softly's site (https://denonmaryland.github.io/softly/glow-lab/)
+carries the same shader modes and the same notice.
 
 ```
 MIT License

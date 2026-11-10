@@ -22,7 +22,7 @@ Tap a key, speak, tap again, and the words land where your cursor is. Nothing le
 
 <table align="center">
 <tr>
-<td align="center" width="33%"><h3>Tap</h3>Tap <kbd>F9</kbd>, or the key you pick under Dictation key in the popover. The pill rises from the bottom of the screen with a live waveform and a timer.</td>
+<td align="center" width="33%"><h3>Tap</h3>Tap <kbd>F9</kbd>, or the key you pick under Dictation key on the panel's Voice tab. The pill rises from the bottom of the screen with a live waveform and a timer.</td>
 <td align="center" width="33%"><h3>Speak</h3>Say it however it comes. One tap and Softly keeps listening hands-free until you tap again; hold the key instead for push-to-talk.</td>
 <td align="center" width="33%"><h3>Release</h3>Whisper runs on this machine, the groove dims while it works, and the text is pasted into the app you were in.</td>
 </tr>
@@ -39,7 +39,7 @@ Tap a key, speak, tap again, and the words land where your cursor is. Nothing le
 </tr>
 <tr>
 <td width="50%" valign="top"><strong>Pastes like you would.</strong><br>Ctrl+V in normal apps, Shift+Insert in windows tagged as terminals, sent through Hyprland so Electron apps behave too. If a field refuses the paste, the text is still on the clipboard.</td>
-<td width="50%" valign="top"><strong>The few settings that matter.</strong><br>Sounds on or off, a vocabulary of names Whisper gets wrong, the last few transcripts with copy buttons, status, and a preview of the pill. All in one popover on the bar.</td>
+<td width="50%" valign="top"><strong>The few settings that matter.</strong><br>Sounds on or off, a vocabulary of names Whisper gets wrong, the last few transcripts with copy buttons, status, and a preview of the pill and the glow. All in one panel on the bar.</td>
 </tr>
 </table>
 
@@ -57,19 +57,38 @@ The capsule, the groove's backlight and the bars take their colours from the Oma
 
 ## Recording glow
 
-While you dictate, light rises inside the window you're talking into and swells with your voice. There are 51 looks in six groups: milky haze and light, surface textures, ASCII and symbol type, ASCII FX (edge ink, a lit ASCII diorama, meadow, tide, a typing transcript, ANSI art and more, adapted from ascii-diorama; see THIRD_PARTY_NOTICES.md), patterns and shapes, and slow particles (sparklers, gold dust, fireflies, snow). Pick one under Key, language & pill › Glow look, or switch the glow off there.
+While you dictate, light rises inside the window you're talking into and swells with your voice. There are 51 looks in six groups: milky haze and light, surface textures, ASCII and symbol type, ASCII FX (edge ink, a lit ASCII diorama, meadow, tide, a typing transcript, ANSI art and more, adapted from ascii-diorama; see THIRD_PARTY_NOTICES.md), patterns and shapes, and slow particles (sparklers, gold dust, fireflies, snow). Pick one on the panel's **Glow** tab: click a look and it is kept, and a silent preview plays it on your desktop. **Glow on** under the gallery switches the glow off and back on.
 
-The looks were designed in the Glow Lab, a page where every setting is a slider. Its Copy settings button puts a look on the clipboard, and Paste a look from the Glow Lab saves it to Softly.
+The looks were designed in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/), a page where every setting is a slider; it runs in the browser with a simulated voice and never uses the microphone. Its **Copy settings** button puts a look on the clipboard, and **Paste a look from the Glow Lab**, under the gallery on the Glow tab, saves it to Softly. Softly keeps only the settings it knows and drops anything else that was on the clipboard.
 
 The glow follows Softly's own dictations. When Omarchy's dictation keys run Superwhisper instead, it follows those too: a small helper asks Superwhisper when it is listening and reads the microphone level while it does. Only a loudness number is kept, in memory; no audio is stored or sent.
 
-## The popover
+## The panel
 
-Click the microphone in the bar. Everything Softly can be asked lives here, and it works from the keyboard: Up and Down move between rows, Enter activates.
+Click the microphone in the bar. On top is a live preview of your glow with its name and Softly's status; under it are five tabs.
 
-<div align="center">
-<img src="preview.png" alt="The popover: sounds, recent transcripts, vocabulary, status, preview, updates" width="880">
-</div>
+| Tab | What is on it |
+|---|---|
+| **Glow** | The gallery of 51 looks, each one playing live, with a filter per group. Click a look to keep it. Underneath: three switches (glow, pill, sounds) and **Paste a look from the Glow Lab**. |
+| **Pill** | **Show pill**, the pill's style (your Omarchy theme or one of the fixed looks), and a silent preview of the pill and the glow. With the pill off, the glow and the sounds alone show that Softly is listening. |
+| **Voice** | The speech model, sounds, tap to start and stop, say "submit" to send, who owns the dictation keys, the dictation key, and the language. |
+| **Words** | Vocabulary (names Whisper gets wrong) and fixes (hear this, type that). |
+| **Recent** | The last few transcripts with copy buttons, the version with **Check for updates**, and **Remove Softly's setup from this machine**. |
+
+Until Softly is set up, the panel opens on Recent and shows **Set up Softly** on every tab but Glow.
+
+Press <kbd>E</kbd>, or **Expand**, for a wide window: the preview, the tabs and a **Tune this look** sidebar on the left (strength, reach, colour, texture and which edges glow, with **Reset** to go back to the look as designed), and a large gallery with search on the right. <kbd>E</kbd> or **Compact** brings the card back, and Softly remembers which one you left open.
+
+It works from the keyboard:
+
+| Key | Does |
+|---|---|
+| <kbd>1</kbd> to <kbd>5</kbd> | Jump to a tab |
+| Arrows, <kbd>Enter</kbd> | On the Glow tab, browse the looks and keep one; on the other tabs, Up and Down move between rows and Enter activates |
+| <kbd>/</kbd> | Search the looks (wide window) |
+| <kbd>P</kbd> | Silent preview: the glow, and the pill if it is on, without the microphone |
+| <kbd>E</kbd> | Wide window or compact card |
+| <kbd>Esc</kbd> | Close |
 
 ## Install
 
@@ -77,7 +96,7 @@ Click the microphone in the bar. Everything Softly can be asked lives here, and 
 omarchy plugin add https://github.com/denonmaryland/omarchy-softly --enable
 ```
 
-Works on **Omarchy 4.0.x and 4.5**. Then click the microphone icon in the bar and press **Set up Softly**. Softly only writes to your system after that press, and it backs every file up first (`name.bak.<time>-softly`). Prefer a different key? Set **Dictation key** in the widget's settings, then press **Apply** in the popover.
+Works on **Omarchy 4.0.x and 4.5**. Then click the microphone icon in the bar and press **Set up Softly**. Softly only writes to your system after that press, and it backs every file up first (`name.bak.<time>-softly`). Prefer a different key? Pick it under **Dictation key** on the panel's Voice tab, then press **Apply**.
 
 <details>
 <summary><strong>What Set up writes</strong></summary>
@@ -95,7 +114,7 @@ Works on **Omarchy 4.0.x and 4.5**. Then click the microphone icon in the bar an
 
 Omarchy 4.5 binds <kbd>Alt</kbd>+<kbd>Space</kbd> (toggle) and holding <kbd>Right Alt</kbd> to its own dictation, which runs the app picked under **Setup › Defaults › Dictation** (Voxtype or Superwhisper). Softly stays in charge by default: its module switches those two keys off, so Voxtype never starts twice and tap-to-start keeps working.
 
-To use Omarchy's keys instead, open the popover's **Key, language & pill** page and pick **Omarchy dictation** under **Dictation keys**. Softly then binds no dictation key at all and leaves Omarchy's alone; pick **Softly** to get your key back. Nothing is registered with Omarchy and Voxtype's settings are not changed, so with Voxtype as Omarchy's app the pill, paste helper and fixes keep working. On Omarchy 4.0 the option is hidden and nothing changes.
+To use Omarchy's keys instead, open the panel's **Voice** tab and pick **Omarchy dictation** under **Dictation keys**. Softly then binds no dictation key at all and leaves Omarchy's alone; pick **Softly** to get your key back. Nothing is registered with Omarchy and Voxtype's settings are not changed, so with Voxtype as Omarchy's app the pill, paste helper and fixes keep working. On Omarchy 4.0 the option is hidden and nothing changes.
 
 </details>
 
@@ -105,7 +124,7 @@ To use Omarchy's keys instead, open the popover's **Key, language & pill** page 
 
 | Path | Why |
 |---|---|
-| `~/.config/omarchy/softly.json` | settings: sounds, tap to start, fixes, pill style, who owns the dictation keys |
+| `~/.config/omarchy/softly.json` | settings: sounds, tap to start, fixes, pill on or off and its style, the glow and its look, who owns the dictation keys |
 | `$XDG_RUNTIME_DIR/softly/` | recent transcripts (tmpfs, gone at logout) and paste state |
 | `~/.config/voxtype/config.toml` | output settings, on Set up (backed up) |
 | `~/.config/hypr/softly.lua`, one line in `hyprland.lua` | the key binding, on Set up (backed up) |
@@ -117,7 +136,7 @@ To use Omarchy's keys instead, open the popover's **Key, language & pill** page 
 <summary><strong>Dependencies</strong></summary>
 <br>
 
-**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`. No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you press **Check for updates**, which reads the latest release tag on GitHub; updates install through `omarchy plugin update`.
+**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`, and PipeWire's `pw-record`, used only while the glow follows Superwhisper. No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you press **Check for updates**, which reads the latest release tag on GitHub; updates install through `omarchy plugin update`.
 
 </details>
 
@@ -125,7 +144,7 @@ To use Omarchy's keys instead, open the popover's **Key, language & pill** page 
 <summary><strong>Remove</strong></summary>
 <br>
 
-In the popover, **Remove Softly's setup from this machine** undoes the three writes above: Voxtype keys go back to their defaults, the Hyprland line and module are removed, the helper is deleted. Then:
+On the panel's Recent tab, **Remove Softly's setup from this machine** undoes the three writes above: Voxtype keys go back to their defaults, the Hyprland line and module are removed, the helper is deleted. Then:
 
 ```bash
 omarchy plugin remove io.github.denonmaryland.softly
