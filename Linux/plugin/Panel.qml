@@ -1075,7 +1075,9 @@ Panel {
                 text: root.speechModel === "parakeet" ? "Detects language" : root.languageName
                 color: root.fg; opacity: langLinkMouse.containsMouse ? 0.9 : 0.55
                 font.family: root.family; font.pixelSize: Style.font.caption
-                MouseArea { id: langLinkMouse; anchors.fill: parent; anchors.margins: -Style.space(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.page = "settings" }
+                // Language lives further down this tab; unfold it and bring it into view.
+                MouseArea { id: langLinkMouse; anchors.fill: parent; anchors.margins: -Style.space(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                  onClicked: { root.langsOpen = true; scroller.contentY = Math.max(0, Math.min(languageBlock.y, scroller.contentHeight - scroller.height)) } }
               }
             }
             // Only when there is something to say: a failure, a model Softly
@@ -1436,6 +1438,7 @@ Panel {
 
         // ---------- Language: English, detect, or one of the common ones ----------
         Column {
+          id: languageBlock
           visible: root.page === "voice"
           width: parent.width
           spacing: Style.space(8)
