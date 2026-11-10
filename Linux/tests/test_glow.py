@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "..", "plugin")
 GLOW = os.path.join(PLUGIN, "glow")
+LAB = os.path.join(HERE, "..", "..", "site", "glow-lab", "index.html")
 loader = importlib.machinery.SourceFileLoader("softly_control_glow", os.path.join(PLUGIN, "helpers", "control.py"))
 spec = importlib.util.spec_from_loader("softly_control_glow", loader)
 control = importlib.util.module_from_spec(spec)
@@ -70,6 +71,52 @@ class LooksTable(unittest.TestCase):
     def test_glyph_sets_are_not_empty(self):
         for gid, chars in self.L["GLYPHSETS"].items():
             self.assertTrue(chars.strip(), gid)
+
+
+@unittest.skipUnless(NODE, "node is needed to read Looks.js")
+class GlowLabPage(unittest.TestCase):
+    """site/glow-lab/ is where looks are designed; its table must equal Looks.js,
+    and what its Copy settings button produces must be something Softly accepts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.L = looks_js()
+        with open(LAB, encoding="utf-8") as f:
+            cls.page = f.read()
+        script = ("const fs=require('fs');const p=fs.readFileSync(process.argv[1],'utf8');"
+                  "const a=p.indexOf('// ---------- looks ----------'),b=p.indexOf('const LS =');"
+                  "if(a<0||b<a){console.error('looks block not found');process.exit(1)}"
+                  "const D=new Function(p.slice(a,b)+';return {BASE,PRESETS,ORDER,GLYPHSETS,CATS,FXGLYPH,KEYS};')();"
+                  "process.stdout.write(JSON.stringify(D))")
+        out = subprocess.run([NODE, "-e", script, LAB], capture_output=True, text=True, check=True)
+        cls.lab = json.loads(out.stdout)
+
+    def test_same_looks_as_the_plugin(self):
+        L, lab = self.L, self.lab
+        self.assertEqual(lab["BASE"], L["BASE"])
+        self.assertEqual(lab["ORDER"], L["ORDER"])
+        self.assertEqual(lab["GLYPHSETS"], L["GLYPHSETS"])
+        self.assertEqual([{"id": c[0], "name": c[1]} for c in lab["CATS"]], L["CATEGORIES"])
+        self.assertEqual(set(lab["PRESETS"]), set(L["LOOKS"]))
+        for lid, look in L["LOOKS"].items():
+            for key in list(L["BASE"]) + ["cat", "name"]:
+                self.assertEqual(lab["PRESETS"][lid][key], look[key], "%s.%s" % (lid, key))
+
+    def test_copied_settings_paste_into_softly(self):
+        # What Copy settings writes: {softlyGlow: {look, ...every BASE key}}.
+        lab = self.lab
+        with tempfile.TemporaryDirectory() as d, patch.object(control, "SETTINGS", os.path.join(d, "softly.json")):
+            for lid in ("milk", "transcript", "gold"):
+                copied = {"softlyGlow": dict({"look": lid}, **{k: lab["PRESETS"][lid][k] for k in lab["KEYS"]})}
+                self.assertEqual(control.glow_import(json.dumps(copied)), [], lid)
+                state = control.glow_state()
+                self.assertEqual(state["look"], lid)
+                self.assertEqual(state["overrides"], control.clean_glow_look(self.L["LOOKS"][lid]), lid)
+
+    def test_page_is_self_contained_and_never_listens(self):
+        for needle in ("getUserMedia", "mediaDevices", "AudioContext", "fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon"):
+            self.assertNotIn(needle, self.page, needle)
+        self.assertIn("Copyright (c) 2026 JDhruv14", self.page)  # ascii-diorama's MIT notice travels with the shader
 
 
 class CleanLook(unittest.TestCase):

@@ -1,0 +1,1498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Softly Glow Lab</title>
+<meta name="description" content="Design a recording glow for Softly on Omarchy: 51 looks, every setting a slider. Copy one and paste it into Softly.">
+<meta name="theme-color" content="#090c13">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<!--
+Softly Glow Lab. The looks table below must stay equal to Linux/plugin/glow/Looks.js
+(Linux/tests/test_glow.py checks it).
+
+The ASCII FX shader modes adapt techniques from ascii-diorama,
+https://github.com/JDhruv14/ascii-diorama (commit 3d3278a):
+
+MIT License
+
+Copyright (c) 2026 JDhruv14
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+</head>
+<body>
+<style>
+body { margin: 0; }
+[hidden] { display: none !important; }
+/* Layout: a live desktop stage (sticky) on the left, a tall instrument panel on the right; stacks on phones. Single dark look by choice: the effect is judged on a dark desktop. */
+:root {
+  --bg: #090c13;
+  --stage: #0d121c;
+  --panel: #111723;
+  --raise: #182031;
+  --line: #222c40;
+  --fg: #d9e0ec;
+  --muted: #7f8ba3;
+  --accent: #a9c8ff;
+  --accent-ink: #0b1220;
+  --display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--body); font-size: 14px; line-height: 1.45; }
+* { box-sizing: border-box; }
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 20px;
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  max-width: 1520px;
+  margin: 0 auto;
+  align-items: start;
+}
+.left { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: grid; gap: 12px; min-width: 0; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--display); font-weight: 400; font-size: 30px; line-height: 1.05; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 em { color: var(--accent); }
+.sub { color: var(--muted); font-size: 13px; margin: 0; max-width: 66ch; }
+.now { font: 12px var(--mono); color: var(--muted); }
+.now b { color: var(--fg); font-weight: 600; }
+
+/* ---------- stage ---------- */
+.stage {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  max-width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 85% 10%, #1a2540 0%, transparent 55%),
+    radial-gradient(90% 80% at 10% 100%, #141b2e 0%, transparent 60%),
+    var(--stage);
+  border: 1px solid var(--line);
+}
+.panes {
+  position: absolute; inset: 0;
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 10px;
+  padding: 12px;
+}
+.pane {
+  position: relative;
+  border-radius: 12px;
+  background: #0f1522;
+  border: 1.5px solid #253049;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+  cursor: pointer;
+  min-width: 0; min-height: 0;
+  transition: border-color .2s;
+}
+.pane.focused { border-color: #7f9fd9; }
+.pane:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pane:first-child { grid-row: span 2; }
+.bar {
+  flex: none; height: 26px; display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; font: 500 11px/1 var(--mono); color: var(--muted);
+  border-bottom: 1px solid #1b2436; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden;
+}
+.bar .dot { width: 6px; height: 6px; border-radius: 50%; background: #34405a; flex: none; }
+.pane.focused .bar .dot { background: var(--accent); }
+.body { flex: 1; padding: 12px 14px; overflow: hidden; font: 12.5px/1.6 var(--mono); color: #b9c3d6; min-height: 0; }
+.body .h { color: #e6ecf7; font-weight: 700; }
+.body .c { color: #6c7894; }
+.body .g { color: #8fd6a3; }
+.live { color: #e9eef8; }
+.caret { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: -2px; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.sk { height: 9px; border-radius: 4px; background: #1c2538; margin: 0 0 9px; }
+.sk.t { height: 14px; width: 55%; background: #253049; margin-bottom: 14px; }
+.sk.img { height: 64px; border-radius: 8px; }
+canvas.fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; }
+.nogl { position: absolute; left: 12px; bottom: 12px; font: 12px var(--mono); color: #ffb4a8; background: #2a1414; padding: 6px 10px; border-radius: 8px; }
+
+.readout { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font: 12px var(--mono); color: var(--muted); }
+.meter { width: 120px; height: 6px; border-radius: 3px; background: var(--raise); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; color: var(--fg); }
+
+/* ---------- panel ---------- */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 0; min-width: 0; }
+.group { padding: 14px 18px; display: grid; gap: 12px; border-top: 1px solid var(--line); }
+.group:first-child { border-top: 0; }
+.gh { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.gh h2 { margin: 0; font: 600 11px/1 var(--body); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.gh span { font: 11px var(--mono); color: #56627b; }
+.cat { display: grid; gap: 7px; }
+.cat h3 { margin: 4px 0 0; font: 500 12px var(--body); color: #aeb8cb; display: flex; justify-content: space-between; }
+.cat h3 span { font: 11px var(--mono); color: #56627b; }
+
+.presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.preset {
+  appearance: none; border: 1px solid var(--line); background: var(--raise); color: var(--fg);
+  border-radius: 10px; padding: 0 2px 6px; font: 500 11px/1.15 var(--body); cursor: pointer; overflow: hidden;
+  display: grid; gap: 5px; text-align: center; min-width: 0;
+}
+.preset i { display: grid; place-items: center; height: 28px; margin: 0 -2px; font: 700 13px/1 var(--mono); font-style: normal; color: rgba(255,255,255,.92); text-shadow: 0 0 6px rgba(0,0,0,.6); }
+.preset:hover { border-color: #3a4866; }
+.preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.preset:focus-visible, .seg label:focus-within, button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 38px; align-items: center; gap: 10px; }
+.row.sel { grid-template-columns: 92px minmax(0, 1fr); }
+.row label { color: #aeb8cb; font-size: 13px; }
+.row output { font: 11px var(--mono); color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raise) var(--p, 50%)); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raise) var(--p, 50%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); margin-top: -5px; border: 3px solid var(--panel); box-shadow: 0 0 0 1px #3a4866; }
+input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--fg); border: 3px solid var(--panel); box-shadow: 0 0 0 1px #3a4866; }
+input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+select { width: 100%; font: 13px var(--body); color: var(--fg); background: var(--raise); border: 1px solid var(--line); border-radius: 9px; padding: 7px 10px; cursor: pointer; }
+
+.seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+.seg label { flex: 1 1 auto; position: relative; text-align: center; font-size: 12px; color: #9aa6bd; padding: 6px 6px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--raise); color: var(--fg); box-shadow: inset 0 0 0 1px #34405a; }
+
+.colors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sw { display: grid; gap: 5px; font-size: 12px; color: #aeb8cb; }
+.sw input { width: 100%; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); padding: 2px; cursor: pointer; }
+
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { appearance: none; font: 500 13px var(--body); padding: 8px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--raise); color: var(--fg); cursor: pointer; }
+.btn:hover { border-color: #3a4866; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.hold { touch-action: none; user-select: none; }
+.btn.hold.on { background: var(--accent); color: var(--accent-ink); }
+.note { font-size: 12px; color: var(--muted); margin: 0; }
+textarea.dump { width: 100%; height: 140px; font: 11px/1.4 var(--mono); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.dis { opacity: .4; pointer-events: none; }
+
+@media (max-width: 900px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .left { position: static; }
+}
+@media (max-width: 560px) {
+  .stage { aspect-ratio: 4 / 5; }
+  .panes { grid-template-columns: 1fr 1fr; grid-template-rows: 1.4fr 1fr; }
+  .pane:first-child { grid-row: auto; grid-column: span 2; }
+  .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  h1 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+</style>
+
+<div class="app">
+  <div class="left">
+    <header class="top">
+      <h1>Softly <em>Glow</em> Lab</h1>
+      <div class="readout" aria-live="off">
+        <span class="now">look <b id="nowName">Milk</b></span>
+        <span>voice</span><span class="meter" aria-hidden="true"><i id="meterFill"></i></span><span id="lvlTxt">0.00</span>
+      </div>
+    </header>
+    <p class="sub">51 recording glows built on one shader. The ASCII FX looks adapt techniques from <a href="https://github.com/JDhruv14/ascii-diorama" style="color:var(--accent)">ascii-diorama</a> (MIT, © 2026 JDhruv14). Click a window to focus it. Hold <kbd>Space</kbd> or the Talk button to talk, or let the simulated voice run; this page never uses your microphone. Use <kbd>←</kbd> <kbd>→</kbd> to step through looks.</p>
+    <div class="stage" id="stage">
+      <div class="panes" id="panes">
+        <div class="pane focused" tabindex="0" data-i="0">
+          <div class="bar"><span class="dot"></span>notes — glow-ideas.md</div>
+          <div class="body">
+            <div class="h"># Recording glow</div>
+            <div class="c">// dictated</div>
+            <div><span class="live" id="live0"></span><span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="pane" tabindex="0" data-i="1">
+          <div class="bar"><span class="dot"></span>terminal — zsh</div>
+          <div class="body">
+            <div><span class="g">❯</span> omarchy-dictation toggle</div>
+            <div class="c">● listening · Right Alt to stop</div>
+            <div><span class="g">❯</span> <span class="live" id="live1"></span><span class="caret"></span></div>
+          </div>
+        </div>
+        <div class="pane" tabindex="0" data-i="2">
+          <div class="bar"><span class="dot"></span>browser — reference</div>
+          <div class="body">
+            <div class="sk t"></div>
+            <div class="sk img"></div>
+            <div class="sk"></div>
+            <div class="sk" style="width:80%"></div>
+            <div><span class="live" id="live2"></span><span class="caret"></span></div>
+          </div>
+        </div>
+      </div>
+      <canvas class="fx" id="gl"></canvas>
+      <canvas class="fx" id="pt"></canvas>
+    </div>
+  </div>
+
+  <aside class="panel" id="panel">
+    <section class="group">
+      <div class="gh"><h2>Looks</h2><span id="lookCount">51 presets</span></div>
+      <div id="presets" style="display:grid;gap:12px"></div>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Voice</h2><span>drives the level</span></div>
+      <div class="seg" role="radiogroup" aria-label="Voice source">
+        <label><input type="radio" name="voice" value="sim">Simulated</label>
+        <label><input type="radio" name="voice" value="hold">Hold to talk</label>
+        <label><input type="radio" name="voice" value="steady">Steady</label>
+      </div>
+      <div class="btns">
+        <button class="btn hold" id="holdBtn" type="button">Hold to talk</button>
+        <button class="btn" id="pauseBtn" type="button">Pause</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Glow</h2><span>shape</span></div>
+      <div class="row"><label for="strength">Strength</label><input type="range" id="strength" data-k="strength" min="0" max="1.6" step="0.01"><output for="strength"></output></div>
+      <div class="row"><label for="reach">Reach</label><input type="range" id="reach" data-k="reach" min="0" max="1" step="0.01"><output for="reach"></output></div>
+      <p class="note">Reach runs from a thin edge line to the whole window.</p>
+      <div class="seg" role="radiogroup" aria-label="Edges">
+        <label><input type="radio" name="edges" value="bottom">Bottom</label>
+        <label><input type="radio" name="edges" value="sides">Bottom + sides</label>
+        <label><input type="radio" name="edges" value="all">All edges</label>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Windows">
+        <label><input type="radio" name="target" value="focused">Focused window</label>
+        <label><input type="radio" name="target" value="all">Every window</label>
+      </div>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Smoke</h2><span>the milky motion</span></div>
+      <div class="row"><label for="turb">Turbulence</label><input type="range" id="turb" data-k="turb" min="0" max="1.4" step="0.01"><output for="turb"></output></div>
+      <div class="row"><label for="scale">Billow size</label><input type="range" id="scale" data-k="scale" min="0" max="1" step="0.01"><output for="scale"></output></div>
+      <div class="row"><label for="drift">Drift</label><input type="range" id="drift" data-k="drift" min="0" max="1.2" step="0.01"><output for="drift"></output></div>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Color</h2><span>core → outer</span></div>
+      <div class="seg" role="radiogroup" aria-label="Palette">
+        <label><input type="radio" name="pal" value="two">Two-tone</label>
+        <label><input type="radio" name="pal" value="ramp">Heat ramp</label>
+        <label><input type="radio" name="pal" value="rainbow">Rainbow</label>
+        <label><input type="radio" name="pal" value="iri">Iridescent</label>
+      </div>
+      <div class="colors">
+        <label class="sw" for="colA">Core<input type="color" id="colA" data-k="colA"></label>
+        <label class="sw" for="colB">Outer<input type="color" id="colB" data-k="colB"></label>
+        <label class="sw" for="pColor">Particles<input type="color" id="pColor" data-k="pColor"></label>
+      </div>
+      <div class="row"><label for="milk">Milkiness</label><input type="range" id="milk" data-k="milk" min="0" max="1" step="0.01"><output for="milk"></output></div>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Texture &amp; pattern</h2><span>surface</span></div>
+      <div class="row sel"><label for="tex">Pattern</label>
+        <select id="tex" data-k="tex">
+          <optgroup label="Surface">
+            <option value="smooth">Smooth haze</option>
+            <option value="grain">Film grain</option>
+            <option value="dither">Dither</option>
+            <option value="halftone">Halftone dots</option>
+            <option value="mosaic">Pixel mosaic</option>
+            <option value="hatch">Etching (crosshatch)</option>
+            <option value="crt">CRT scanlines</option>
+            <option value="glitch">Glitch</option>
+          </optgroup>
+          <optgroup label="Type">
+            <option value="ascii">ASCII density</option>
+            <option value="symbols">Symbol field</option>
+            <option value="rain">Glyph rain</option>
+          </optgroup>
+          <optgroup label="Patterns &amp; shapes">
+            <option value="shapes">Shapes</option>
+            <option value="hex">Honeycomb</option>
+            <option value="tri">Triangle shards</option>
+            <option value="crystal">Crystal cells</option>
+            <option value="contour">Topographic lines</option>
+            <option value="grid">Blueprint grid</option>
+            <option value="truchet">Maze tiles</option>
+            <option value="led">LED board</option>
+            <option value="eq">Equalizer bars</option>
+            <option value="sonar">Sonar ripples</option>
+            <option value="silk">Silk threads</option>
+            <option value="stripes">Moving stripes</option>
+          </optgroup>
+          <optgroup label="ASCII FX">
+            <option value="edge">Edge ink</option>
+            <option value="ramp70">Fine ramp (70)</option>
+            <option value="relief">Diorama relief</option>
+            <option value="meadow">Meadow</option>
+            <option value="tide">Tide</option>
+            <option value="bloom">Voice bloom</option>
+            <option value="typing">Transcript</option>
+            <option value="ansi">ANSI 16</option>
+            <option value="term">Phosphor terminal</option>
+            <option value="iso">Box isolines</option>
+          </optgroup>
+          <optgroup label="Light">
+            <option value="caustics">Water caustics</option>
+            <option value="electric">Electric veins</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="row sel" id="glyphRow"><label for="glyphs">Characters</label>
+        <select id="glyphs" data-k="glyphs">
+          <option value="ramp">ASCII  .:-=+*#%@</option>
+          <option value="blocks">Blocks ░▒▓█</option>
+          <option value="braille">Braille ⠂⠆⠖⣶⣿</option>
+          <option value="binary">Binary 01</option>
+          <option value="kana">Katakana ｱｲｳｴｵ</option>
+          <option value="hexd">Hex 0–F</option>
+          <option value="box">Box drawing ┌┼┘</option>
+          <option value="music">Music ♪♫♩♬</option>
+          <option value="stars">Stars ✦✧★☆</option>
+          <option value="hearts">Hearts ♥♡</option>
+          <option value="arrows">Arrows ↑↗→↘</option>
+          <option value="math">Math +×÷∞π√</option>
+        </select>
+      </div>
+      <div class="row sel" id="shapeRow"><label for="shape">Shape</label>
+        <select id="shape" data-k="shape">
+          <option value="circle">Circles</option>
+          <option value="diamond">Diamonds</option>
+          <option value="star">Stars</option>
+          <option value="heart">Hearts</option>
+          <option value="plus">Plus signs</option>
+          <option value="triangle">Triangles</option>
+          <option value="ring">Rings</option>
+        </select>
+      </div>
+      <div class="row" id="texSizeRow"><label for="texSize">Size</label><input type="range" id="texSize" data-k="texSize" min="0" max="1" step="0.01"><output for="texSize"></output></div>
+      <div class="row" id="texAmtRow"><label for="texAmt">Mix</label><input type="range" id="texAmt" data-k="texAmt" min="0" max="1" step="0.01"><output for="texAmt"></output></div>
+      <div class="row" id="motionRow"><label for="motion">Pattern speed</label><input type="range" id="motion" data-k="motion" min="0" max="1" step="0.01"><output for="motion"></output></div>
+      <p class="note">Mix blends the pattern over the smooth glow, so type and shapes can sit inside the haze.</p>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Particles</h2><span>rise from the edge</span></div>
+      <div class="row sel"><label for="particles">Particles</label>
+        <select id="particles" data-k="particles">
+          <option value="off">Off</option>
+          <option value="spark">Sparkler (slow motion)</option>
+          <option value="dust">Gold dust</option>
+          <option value="embers">Embers</option>
+          <option value="bubbles">Bubbles</option>
+          <option value="snow">Snow</option>
+          <option value="fireflies">Fireflies</option>
+          <option value="confetti">Confetti</option>
+          <option value="bokeh">Bokeh</option>
+          <option value="symbols">Floating symbols</option>
+        </select>
+      </div>
+      <div class="row" id="pAmtRow"><label for="pAmount">Amount</label><input type="range" id="pAmount" data-k="pAmount" min="0" max="1" step="0.01"><output for="pAmount"></output></div>
+      <div class="row" id="pSpdRow"><label for="pSpeed">Speed</label><input type="range" id="pSpeed" data-k="pSpeed" min="0" max="1" step="0.01"><output for="pSpeed"></output></div>
+      <p class="note">Floating symbols use the Characters set above.</p>
+    </section>
+
+    <section class="group">
+      <div class="gh"><h2>Keep it</h2><span>take it to Softly</span></div>
+      <div class="btns">
+        <button class="btn primary" id="copyBtn" type="button">Copy settings</button>
+        <button class="btn" id="resetBtn" type="button">Reset look</button>
+      </div>
+      <p class="note" id="copyNote">Copies this look as JSON. In Softly, open the Glow tab and choose Paste a look from the Glow Lab.</p>
+      <textarea class="dump" id="dump" hidden readonly aria-label="Settings JSON"></textarea>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+  // ---------- looks ----------
+  const BASE = { strength: 1.0, reach: 0.4, edges: "bottom", target: "focused", turb: 0.6, scale: 0.55, drift: 0.3, colA: "#ffffff", colB: "#6f9bff", milk: 0.2, pal: "two", tex: "smooth", texSize: 0.4, texAmt: 0.85, motion: 0.5, glyphs: "ramp", shape: "circle", particles: "off", pAmount: 0.5, pSpeed: 0.35, pColor: "#ffffff" };
+  const CATS = [
+    ["haze", "Haze & light"], ["texture", "Texture"], ["type", "Type & symbols"], ["asciifx", "ASCII FX"], ["pattern", "Patterns & shapes"], ["particles", "Particles"]
+  ];
+  const L = (cat, name, icon, o) => Object.assign({}, BASE, o, { cat, name, icon });
+  const PRESETS = {
+    // haze & light
+    milk:      L("haze", "Milk", "", { strength: 0.95, reach: 0.30, turb: 0.55, scale: 0.55, drift: 0.30, colA: "#eef4ff", colB: "#6f9bff", milk: 0.65, texAmt: 0.6, pColor: "#cfe0ff" }),
+    aurora:    L("haze", "Aurora", "", { strength: 1.05, reach: 0.34, edges: "all", turb: 0.85, scale: 0.65, drift: 0.22, colA: "#b8ffe2", colB: "#7a5cff", milk: 0.25, tex: "grain", texSize: 0.25, texAmt: 0.45, pColor: "#b8ffe2" }),
+    ember:     L("haze", "Ember", "", { strength: 1.10, reach: 0.42, turb: 0.95, scale: 0.45, drift: 0.60, colA: "#ffd9a8", colB: "#ff4d2e", milk: 0.15, tex: "grain", texSize: 0.35, texAmt: 0.55, particles: "spark", pAmount: 0.45, pSpeed: 0.22, pColor: "#ffb347" }),
+    caustics:  L("haze", "Caustics", "≈", { reach: 0.62, turb: 0.5, scale: 0.7, colA: "#e6fdff", colB: "#0aa6c9", milk: 0.25, tex: "caustics", texAmt: 0.9 }),
+    inferno:   L("haze", "Inferno", "", { strength: 1.15, reach: 0.5, turb: 1.1, scale: 0.45, drift: 0.9, colA: "#ffe66b", colB: "#ff3a00", milk: 0.1, pal: "ramp", particles: "embers", pAmount: 0.55, pSpeed: 0.5, pColor: "#ffb04a" }),
+    oilslick:  L("haze", "Oil slick", "", { reach: 0.42, edges: "all", turb: 1.0, scale: 0.8, drift: 0.2, colA: "#ffffff", colB: "#5b3cff", milk: 0.05, pal: "iri" }),
+    storm:     L("haze", "Storm", "ϟ", { reach: 0.55, edges: "all", turb: 0.9, scale: 0.5, colA: "#f3eeff", colB: "#6b4dff", tex: "electric", texAmt: 0.95, motion: 0.6 }),
+    // texture
+    riso:      L("texture", "Riso", "", { strength: 1.15, reach: 0.48, edges: "sides", turb: 0.80, colA: "#fff3f8", colB: "#ff4f9a", milk: 0.10, tex: "dither", texSize: 0.35, texAmt: 0.85, pColor: "#ffc2dc" }),
+    newsprint: L("texture", "Halftone", "●", { strength: 1.10, reach: 0.50, turb: 0.75, colA: "#ffffff", colB: "#46c2ff", tex: "halftone", texSize: 0.45, texAmt: 0.85 }),
+    film:      L("texture", "Film", "", { reach: 0.45, colA: "#fff1df", colB: "#c99456", milk: 0.35, tex: "grain", texSize: 0.15, texAmt: 1.0 }),
+    mosaic:    L("texture", "Mosaic", "▦", { reach: 0.5, turb: 0.8, colA: "#ffe3f1", colB: "#7c5cff", tex: "mosaic", texSize: 0.45 }),
+    etching:   L("texture", "Etching", "▨", { reach: 0.6, turb: 0.7, colA: "#fff6e3", colB: "#c79a5b", milk: 0.1, tex: "hatch", texSize: 0.3 }),
+    amber:     L("texture", "Amber CRT", "▤", { reach: 0.5, colA: "#ffd27a", colB: "#ff7a00", milk: 0.1, tex: "crt", texSize: 0.3, texAmt: 0.95 }),
+    glitch:    L("texture", "Glitch", "▚", { strength: 1.1, reach: 0.45, colA: "#ffffff", colB: "#ff2e88", tex: "glitch", texSize: 0.4, texAmt: 1.0, motion: 0.6 }),
+    // type & symbols
+    phosphor:  L("type", "Phosphor", "@", { strength: 1.20, reach: 0.55, turb: 0.70, scale: 0.50, colA: "#d4ffbf", colB: "#1fd46b", milk: 0.0, tex: "ascii", texSize: 0.40, texAmt: 0.90 }),
+    rain:      L("type", "Glyph rain", "ｱ", { reach: 0.75, colA: "#e2ffe2", colB: "#00e05a", milk: 0.0, tex: "rain", glyphs: "kana", texSize: 0.3, texAmt: 1.0, motion: 0.45 }),
+    braille:   L("type", "Braille", "⣿", { reach: 0.55, colA: "#ffffff", colB: "#8fa7ff", milk: 0.05, tex: "ascii", glyphs: "braille", texSize: 0.25, texAmt: 0.95 }),
+    teletext:  L("type", "Teletext", "▓", { reach: 0.55, colA: "#ffe2b8", colB: "#ff7a00", milk: 0.0, tex: "ascii", glyphs: "blocks", texSize: 0.45, texAmt: 1.0 }),
+    binary:    L("type", "Binary", "01", { reach: 0.6, colA: "#d2f7ff", colB: "#00b4ff", milk: 0.0, tex: "symbols", glyphs: "binary", texSize: 0.3, texAmt: 0.95, motion: 0.5 }),
+    circuit:   L("type", "Circuit", "┼", { reach: 0.6, colA: "#c9fff3", colB: "#00cf9e", milk: 0.0, tex: "symbols", glyphs: "box", texSize: 0.35, texAmt: 0.95, motion: 0.2 }),
+    melody:    L("type", "Melody", "♫", { reach: 0.5, colA: "#f3e8ff", colB: "#a35cff", milk: 0.1, tex: "symbols", glyphs: "music", texSize: 0.5, texAmt: 0.9, motion: 0.3, particles: "symbols", pAmount: 0.35, pSpeed: 0.35, pColor: "#e3c8ff" }),
+    // ascii fx
+    edgeink: L("asciifx", "Edge ink", "/", {"strength": 1.15, "reach": 0.6, "turb": 0.9, "scale": 0.5, "colA": "#f2f7ff", "colB": "#7aa2ff", "milk": 0.0, "tex": "edge", "glyphs": "fx", "texSize": 0.4, "texAmt": 1.0, "motion": 0.5}),
+    fine70: L("asciifx", "Fine ramp", "&", {"strength": 1.2, "reach": 0.62, "turb": 0.75, "scale": 0.5, "colA": "#fff4e6", "colB": "#ff8a5c", "milk": 0.0, "tex": "ramp70", "glyphs": "r70", "texSize": 0.3, "texAmt": 1.0}),
+    diorama: L("asciifx", "Diorama", "^", {"strength": 1.2, "reach": 0.7, "turb": 0.8, "scale": 0.5, "colA": "#fff1d6", "colB": "#5aa874", "milk": 0.0, "tex": "relief", "glyphs": "fx", "texSize": 0.45, "texAmt": 1.0, "motion": 0.4}),
+    meadow: L("asciifx", "Meadow", "|", {"strength": 1.15, "reach": 0.58, "turb": 0.7, "scale": 0.55, "colA": "#fff3b0", "colB": "#58c25a", "milk": 0.0, "tex": "meadow", "glyphs": "fx", "texSize": 0.4, "texAmt": 1.0, "motion": 0.5}),
+    tide: L("asciifx", "Tide", "~", {"strength": 1.15, "reach": 0.62, "turb": 0.6, "scale": 0.55, "colA": "#f4ffff", "colB": "#16a6c9", "milk": 0.0, "tex": "tide", "glyphs": "fx", "texSize": 0.4, "texAmt": 1.0, "motion": 0.45}),
+    voicebloom: L("asciifx", "Voice bloom", "O", {"strength": 1.2, "reach": 0.55, "turb": 0.7, "scale": 0.55, "colA": "#ffffff", "colB": "#b07cff", "milk": 0.0, "tex": "bloom", "glyphs": "ramp", "texSize": 0.45, "texAmt": 1.0}),
+    transcript: L("asciifx", "Transcript", "a_", {"strength": 1.15, "reach": 0.8, "turb": 0.6, "scale": 0.55, "colA": "#ffffff", "colB": "#8fb3ff", "milk": 0.0, "tex": "typing", "glyphs": "typing", "texSize": 0.25, "texAmt": 1.0, "motion": 0.5}),
+    ansi: L("asciifx", "ANSI 16", "▒", {"strength": 1.2, "reach": 0.6, "turb": 0.8, "scale": 0.55, "colA": "#fff27a", "colB": "#ff3fd0", "milk": 0.0, "tex": "ansi", "glyphs": "fx", "texSize": 0.35, "texAmt": 1.0}),
+    terminal: L("asciifx", "Terminal", ">_", {"strength": 1.2, "reach": 0.6, "turb": 0.7, "scale": 0.5, "colA": "#e8ffd9", "colB": "#2ee66b", "milk": 0.0, "tex": "term", "glyphs": "ramp", "texSize": 0.35, "texAmt": 1.0, "motion": 0.5}),
+    isolines: L("asciifx", "Isolines", "╭", {"strength": 1.15, "reach": 0.75, "turb": 0.8, "scale": 0.55, "colA": "#eafcff", "colB": "#3fb6ff", "milk": 0.0, "tex": "iso", "glyphs": "fx", "texSize": 0.5, "texAmt": 1.0, "motion": 0.4}),
+    // patterns & shapes
+    honeycomb: L("pattern", "Honeycomb", "⬡", { reach: 0.55, colA: "#fff4c4", colB: "#ffb000", milk: 0.05, tex: "hex", texSize: 0.45 }),
+    crystal:   L("pattern", "Crystal", "◇", { reach: 0.55, colA: "#eafcff", colB: "#69c3ff", milk: 0.1, tex: "crystal", texSize: 0.55, motion: 0.3 }),
+    shards:    L("pattern", "Shards", "△", { reach: 0.5, colA: "#ffffff", colB: "#ff5ec4", milk: 0.0, pal: "iri", tex: "tri", texSize: 0.5 }),
+    topo:      L("pattern", "Topographic", "〰", { reach: 0.7, colA: "#eaffdf", colB: "#58c26a", milk: 0.0, tex: "contour", texSize: 0.5, motion: 0.3 }),
+    blueprint: L("pattern", "Blueprint", "#", { reach: 0.6, colA: "#e8f2ff", colB: "#2f7dff", milk: 0.05, tex: "grid", texSize: 0.35 }),
+    truchet:   L("pattern", "Maze", "◠", { reach: 0.55, colA: "#f2eaff", colB: "#8b5cf6", milk: 0.0, tex: "truchet", texSize: 0.45 }),
+    led:       L("pattern", "LED board", "⁘", { reach: 0.55, colA: "#ffe8e0", colB: "#ff3b30", milk: 0.0, tex: "led", texSize: 0.3, texAmt: 1.0 }),
+    equalizer: L("pattern", "Equalizer", "▁▃▆", { reach: 0.6, colA: "#eafff8", colB: "#10d6a0", milk: 0.0, pal: "rainbow", tex: "eq", texSize: 0.35, texAmt: 0.95, motion: 0.6 }),
+    sonar:     L("pattern", "Sonar", "◎", { reach: 0.8, colA: "#e6f7ff", colB: "#2fa8ff", milk: 0.05, tex: "sonar", texSize: 0.4, motion: 0.5 }),
+    silk:      L("pattern", "Silk", "∿", { reach: 0.7, colA: "#fff0f7", colB: "#d36ba6", milk: 0.15, tex: "silk", texSize: 0.3, motion: 0.4 }),
+    hazard:    L("pattern", "Hazard", "⧄", { reach: 0.35, colA: "#fff6b8", colB: "#ffc400", milk: 0.0, tex: "stripes", texSize: 0.55, motion: 0.4 }),
+    constellation: L("pattern", "Starlight", "★", { reach: 0.6, colA: "#fff8d9", colB: "#ffc83d", milk: 0.05, tex: "shapes", shape: "star", texSize: 0.5 }),
+    valentine: L("pattern", "Valentine", "♥", { reach: 0.55, colA: "#ffe3ec", colB: "#ff3d7f", milk: 0.1, tex: "shapes", shape: "heart", texSize: 0.55, glyphs: "hearts", particles: "symbols", pAmount: 0.3, pSpeed: 0.3, pColor: "#ff8fb1" }),
+    // particles
+    gold:      L("particles", "Gold dust", "✦", { strength: 0.70, reach: 0.24, turb: 0.50, scale: 0.60, drift: 0.25, colA: "#fff1c9", colB: "#c8891e", milk: 0.30, particles: "dust", pAmount: 0.75, pSpeed: 0.30, pColor: "#ffd27a" }),
+    sparkler:  L("particles", "Sparkler", "✺", { strength: 0.55, reach: 0.18, scale: 0.40, drift: 0.40, colA: "#fff6e0", colB: "#ff9d3b", milk: 0.35, particles: "spark", pAmount: 0.80, pSpeed: 0.12, pColor: "#ffe2a0" }),
+    fizz:      L("particles", "Fizz", "○", { strength: 0.6, reach: 0.25, colA: "#e8fbff", colB: "#4fc3ff", milk: 0.3, particles: "bubbles", pAmount: 0.6, pSpeed: 0.45, pColor: "#bff0ff" }),
+    snowfall:  L("particles", "Snowfall", "❄", { strength: 0.6, reach: 0.3, colA: "#ffffff", colB: "#9cc2ff", milk: 0.5, particles: "snow", pAmount: 0.7, pSpeed: 0.35, pColor: "#ffffff" }),
+    fireflies: L("particles", "Fireflies", "·", { strength: 0.5, reach: 0.35, colA: "#f4ffb8", colB: "#3e7d2a", milk: 0.1, particles: "fireflies", pAmount: 0.55, pSpeed: 0.4, pColor: "#e8ff6a" }),
+    confetti:  L("particles", "Confetti", "▰", { strength: 0.55, reach: 0.25, colA: "#ffffff", colB: "#ff5ec4", milk: 0.2, pal: "rainbow", particles: "confetti", pAmount: 0.55, pSpeed: 0.5 }),
+    bokeh:     L("particles", "Bokeh", "◍", { strength: 0.7, reach: 0.35, colA: "#ffe3f2", colB: "#8a5cff", milk: 0.3, particles: "bokeh", pAmount: 0.5, pSpeed: 0.3, pColor: "#ffb3d9" }),
+  };
+  const ORDER = CATS.flatMap(([c]) => Object.keys(PRESETS).filter(k => PRESETS[k].cat === c));
+  const KEYS = Object.keys(BASE);
+  const FXGLYPH = {"edge": "fx", "ramp70": "r70", "relief": "fx", "meadow": "fx", "tide": "fx", "typing": "typing", "ansi": "fx", "iso": "fx"};
+  const atlasWant = () => FXGLYPH[S.tex] || S.glyphs;
+  const GLYPHSETS = {
+    fx: " .:-=+*#%@/\\|─_~^',;oO&$░▒▓█v`", r70: " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$", typing: "softly is listening. say it and it writes itself. ",
+    ramp: " .:-=+*#%@", blocks: " ░▒▓█", braille: " ⠂⠆⠖⠶⡶⣶⣾⣿", binary: "01", kana: "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉ012345789",
+    hexd: "0123456789ABCDEF", box: "─│┌┐└┘├┤┬┴┼╭╮╯╰", music: "♪♫♩♬", stars: "✦✧★☆✶·+", hearts: "♥♡", arrows: "↑↗→↘↓↙←↖", math: "+×÷=≠∞∑π√∆"
+  };
+  const LS = "softly-glow-lab-v2";
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const strip = p => { const o = {}; KEYS.forEach(k => o[k] = p[k]); return o; };
+  let S = Object.assign({ preset: "milk", voice: reduce ? "steady" : "sim" }, strip(PRESETS.milk));
+  try { const saved = JSON.parse(localStorage.getItem(LS) || "null"); if (saved) Object.assign(S, saved); } catch (e) {}
+  const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
+
+  // ---------- controls ----------
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
+
+  function swatchBG(p) {
+    if (p.pal === "rainbow") return "linear-gradient(90deg,#ff5f6d,#ffc371,#5bff9b,#4fc3ff,#a35cff)";
+    if (p.pal === "iri") return `conic-gradient(from 200deg at 50% 120%, ${p.colB}, #4fe3ff, #ff7ad9, ${p.colA}, ${p.colB})`;
+    return `radial-gradient(120% 140% at 50% 120%, ${p.colA} 0%, ${p.colB} 45%, #0d121c 85%)`;
+  }
+  function applyPreset(id) { Object.assign(S, strip(PRESETS[id])); S.preset = id; syncUI(); save(); }
+  const presetWrap = $("#presets");
+  for (const [cat, label] of CATS) {
+    const ids = Object.keys(PRESETS).filter(k => PRESETS[k].cat === cat);
+    const box = document.createElement("div"); box.className = "cat";
+    box.innerHTML = `<h3>${label}<span>${ids.length}</span></h3>`;
+    const grid = document.createElement("div"); grid.className = "presets";
+    for (const id of ids) {
+      const p = PRESETS[id], b = document.createElement("button");
+      b.className = "preset"; b.type = "button"; b.dataset.p = id;
+      const i = document.createElement("i"); i.style.background = swatchBG(p); i.textContent = p.icon || "";
+      b.append(i, document.createTextNode(p.name));
+      b.addEventListener("click", () => applyPreset(id));
+      grid.appendChild(b);
+    }
+    box.appendChild(grid); presetWrap.appendChild(box);
+  }
+  $("#lookCount").textContent = ORDER.length + " presets";
+
+  function paintRange(el) { const p = (el.value - el.min) / (el.max - el.min) * 100; el.style.setProperty("--p", p + "%"); }
+  const RADIOS = ["voice", "edges", "target", "pal"];
+  function syncUI() {
+    $$("[data-k]").forEach(el => {
+      const k = el.dataset.k; el.value = S[k];
+      if (el.type === "range") { paintRange(el); const o = $(`output[for="${el.id}"]`); if (o) o.textContent = fmt(+S[k]); }
+    });
+    RADIOS.forEach(n => $$(`input[name="${n}"]`).forEach(r => r.checked = r.value === S[n]));
+    $$(".preset").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === S.preset)));
+    const typeTex = ["ascii", "symbols", "rain", "bloom", "term"].includes(S.tex);
+    $("#glyphRow").hidden = !(typeTex || S.particles === "symbols");
+    $("#shapeRow").hidden = S.tex !== "shapes";
+    $("#texSizeRow").classList.toggle("dis", S.tex === "smooth");
+    $("#texAmtRow").classList.toggle("dis", S.tex === "smooth");
+    $("#pAmtRow").classList.toggle("dis", S.particles === "off");
+    $("#pSpdRow").classList.toggle("dis", S.particles === "off");
+    $("#holdBtn").hidden = S.voice !== "hold";
+    $("#nowName").textContent = PRESETS[S.preset] ? PRESETS[S.preset].name : "Custom";
+    sprites.clear();
+    if (atlasKey !== atlasWant()) buildAtlas();
+  }
+  const markCustom = () => { S.preset = "custom"; $$(".preset").forEach(b => b.setAttribute("aria-pressed", "false")); $("#nowName").textContent = "Custom"; };
+  $$("[data-k]").forEach(el => el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
+    const k = el.dataset.k; S[k] = el.type === "range" ? parseFloat(el.value) : el.value;
+    markCustom();
+    if (el.type === "range") { paintRange(el); const o = $(`output[for="${el.id}"]`); if (o) o.textContent = fmt(S[k]); }
+    if (el.tagName === "SELECT") syncUI(); else if (k === "pColor" || k === "colA" || k === "colB") sprites.clear();
+    save();
+  }));
+  RADIOS.forEach(n => $$(`input[name="${n}"]`).forEach(r => r.addEventListener("change", () => {
+    S[n] = r.value; if (n !== "voice") markCustom(); syncUI(); save();
+  })));
+
+  let holding = false, paused = false;
+  const holdBtn = $("#holdBtn");
+  const setHold = on => { holding = on; holdBtn.classList.toggle("on", on); };
+  holdBtn.addEventListener("pointerdown", e => { e.preventDefault(); setHold(true); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => holdBtn.addEventListener(ev, () => setHold(false)));
+  const typing = t => t && ((t.tagName === "INPUT" && !["range", "radio"].includes(t.type)) || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
+  window.addEventListener("keydown", e => {
+    if (typing(e.target)) return;
+    if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !(e.target && (e.target.type === "range" || e.target.type === "radio"))) {
+      e.preventDefault();
+      const i = Math.max(0, ORDER.indexOf(S.preset));
+      applyPreset(ORDER[(i + (e.key === "ArrowRight" ? 1 : ORDER.length - 1)) % ORDER.length]);
+      return;
+    }
+    if (e.code !== "Space" || e.repeat || (e.target && e.target.tagName === "BUTTON")) return;
+    e.preventDefault(); if (S.voice !== "hold") { S.voice = "hold"; syncUI(); save(); } setHold(true);
+  });
+  window.addEventListener("keyup", e => { if (e.code === "Space") setHold(false); });
+  $("#pauseBtn").addEventListener("click", e => { paused = !paused; e.currentTarget.textContent = paused ? "Play" : "Pause"; });
+  $("#resetBtn").addEventListener("click", () => applyPreset(PRESETS[S.preset] ? S.preset : "milk"));
+  $("#copyBtn").addEventListener("click", () => {
+    const out = { look: PRESETS[S.preset] ? S.preset : "custom" }; KEYS.forEach(k => out[k] = S[k]);
+    const txt = JSON.stringify({ softlyGlow: out }, null, 2);
+    const note = $("#copyNote"), dump = $("#dump");
+    const fallback = () => { dump.hidden = false; dump.value = txt; dump.focus(); dump.select(); note.textContent = "Copy the selected text below, then choose Paste a look from the Glow Lab in Softly."; };
+    try {
+      navigator.clipboard.writeText(txt).then(() => { note.textContent = "Copied. In Softly, open the Glow tab and choose Paste a look from the Glow Lab."; dump.hidden = true; }, fallback);
+    } catch (e) { fallback(); }
+  });
+
+  const panes = $$(".pane");
+  let focusIdx = 0;
+  panes.forEach((p, i) => {
+    const f = () => { focusIdx = i; panes.forEach((q, j) => q.classList.toggle("focused", j === i)); };
+    p.addEventListener("click", f);
+    p.addEventListener("keydown", e => { if (e.key === "Enter") f(); });
+  });
+
+  // ---------- geometry ----------
+  const stage = $("#stage"), glc = $("#gl"), ptc = $("#pt");
+  let W = 0, H = 0, K = 1, rects = [];
+  function measure() {
+    const sr = stage.getBoundingClientRect();
+    W = sr.width; H = sr.height; K = Math.min(window.devicePixelRatio || 1, 1.5);
+    for (const c of [glc, ptc]) { c.width = Math.round(W * K); c.height = Math.round(H * K); }
+    rects = panes.map(p => { const r = p.getBoundingClientRect(); return { x: r.left - sr.left, y: r.top - sr.top, w: r.width, h: r.height }; });
+  }
+  new ResizeObserver(measure).observe(stage);
+  measure();
+
+  // ---------- WebGL glow ----------
+  const gl = glc.getContext("webgl", { premultipliedAlpha: true, alpha: true, antialias: false });
+  let prog, U = {}, atlasTex = null, atlasKey = null, atlasN = 10;
+  const FS = `
+precision highp float;
+uniform vec2 uRes;
+uniform float uTime, uLevel, uStrength, uReach, uTurb, uScale, uDrift, uMilk, uTexAmt, uTexSize, uCell, uRadius, uGlyphs, uMotion;
+uniform int uEdges, uTex, uPal, uShape;
+uniform vec4 uR0, uR1, uR2;
+uniform vec3 uAct;
+uniform vec3 uColA, uColB;
+uniform sampler2D uAtlas;
+
+float gDpx;
+float gShade;
+vec3 gTint;
+
+float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+vec2 hash22(vec2 p){ vec3 a = fract(p.xyx*vec3(123.34, 234.34, 345.65)); a += dot(a, a+34.45); return fract(vec2(a.x*a.y, a.y*a.z)); }
+float noise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1.0,0.0)),u.x), mix(hash(i+vec2(0.0,1.0)),hash(i+vec2(1.0,1.0)),u.x), u.y); }
+float fbm(vec2 p){ float v=0.0, a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(17.1,9.2); a*=0.5; } return v; }
+float sdRound(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.0))+min(max(q.x,q.y),0.0)-r; }
+float bayer2(vec2 a){ a=floor(a); return fract(dot(a, vec2(0.5, a.y*0.75))); }
+float bayer4(vec2 a){ return bayer2(0.5*a)*0.25 + bayer2(a); }
+float bayer8(vec2 a){ return bayer4(0.5*a)*0.25 + bayer2(a); }
+vec3 hsv(float h, float s, float v){ vec3 k = clamp(abs(mod(h*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0, 0.0, 1.0); return v*mix(vec3(1.0), k, s); }
+
+float sdStar5(vec2 p, float r, float rf){
+  vec2 k1 = vec2(0.809016994375, -0.587785252292); vec2 k2 = vec2(-k1.x, k1.y);
+  p.x = abs(p.x); p -= 2.0*max(dot(k1,p),0.0)*k1; p -= 2.0*max(dot(k2,p),0.0)*k2; p.x = abs(p.x); p.y -= r;
+  vec2 ba = rf*vec2(-k1.y,k1.x) - vec2(0.0,1.0); float h = clamp(dot(p,ba)/dot(ba,ba), 0.0, r);
+  return length(p-ba*h) * sign(p.y*ba.x - p.x*ba.y);
+}
+float sdHeart(vec2 p){
+  p.x = abs(p.x);
+  if (p.y + p.x > 1.0) return length(p - vec2(0.25, 0.75)) - 0.35355;
+  vec2 a = p - vec2(0.0, 1.0); vec2 b = p - 0.5*max(p.x + p.y, 0.0);
+  return sqrt(min(dot(a,a), dot(b,b))) * sign(p.x - p.y);
+}
+float sdTri(vec2 p, float r){
+  float k = 1.7320508; p.x = abs(p.x) - r; p.y = p.y + r/k;
+  if (p.x + k*p.y > 0.0) p = vec2(p.x - k*p.y, -k*p.x - p.y)/2.0;
+  p.x -= clamp(p.x, -2.0*r, 0.0); return -length(p)*sign(p.y);
+}
+float sdBox(vec2 p, vec2 b){ vec2 d = abs(p)-b; return length(max(d,0.0)) + min(max(d.x,d.y),0.0); }
+
+float inside(vec2 p, vec4 r){ return step(sdRound(p - (r.xy + r.zw*0.5), r.zw*0.5, uRadius), 0.0); }
+float mask(vec2 p){ return inside(p,uR0)*uAct.x + inside(p,uR1)*uAct.y + inside(p,uR2)*uAct.z; }
+
+float pane(vec2 p, vec4 r, out float core){
+  core = 0.0;
+  if (sdRound(p - (r.xy + r.zw*0.5), r.zw*0.5, uRadius) > 0.0) return 0.0;
+  float dB = p.y - r.y, dT = r.y + r.w - p.y, dL = p.x - r.x, dR = r.x + r.z - p.x;
+  float d = dB;
+  if (uEdges == 1) d = min(dB, min(dL, dR));
+  if (uEdges == 2) d = min(min(dB, dT), min(dL, dR));
+  gDpx = d;
+  float span = (uEdges == 0) ? r.w : min(r.z, r.w) * 0.5;
+  float reach = span * mix(0.05, 1.05, uReach) * (0.45 + 0.55*uLevel);
+  if (d > reach * (1.0 + uTurb) + 2.0) return 0.0;
+  vec2 q = p / uScale;
+  q.y -= uTime * uDrift;
+  vec2 w = vec2(fbm(q + vec2(0.0, uTime*0.07)), fbm(q + vec2(5.2, 1.3) - uTime*0.05));
+  float n = fbm(q + 1.7*w);
+  float dd = d / max(reach, 1.0) - (n - 0.5) * uTurb * 1.6;
+  float g = clamp(1.0 - dd, 0.0, 1.0);
+  g = g*g*(3.0-2.0*g);
+  float hot = exp(-max(dd, 0.0) * 5.0);
+  core = hot;
+  return g * (0.55 + 0.45*n) + hot*0.35;
+}
+float field(vec2 p, out float core){
+  float c0, c1, c2;
+  float f = pane(p,uR0,c0)*uAct.x + pane(p,uR1,c1)*uAct.y + pane(p,uR2,c2)*uAct.z;
+  core = c0*uAct.x + c1*uAct.y + c2*uAct.z;
+  return f;
+}
+float F(vec2 p, out float core){ return clamp(field(p, core) * uStrength * (0.12 + 0.88*uLevel), 0.0, 1.0); }
+
+float glyph(float idx, vec2 f){ return texture2D(uAtlas, vec2((idx + clamp(f.x,0.02,0.98)) / uGlyphs, 1.0 - f.y)).r; }
+
+float eqbars(vec2 p, vec4 r){
+  if (sdRound(p - (r.xy + r.zw*0.5), r.zw*0.5, uRadius) > 0.0) return 0.0;
+  float bw = uCell*1.4;
+  float x = p.x - r.x, y = p.y - r.y;
+  float col = floor(x/bw), fx = fract(x/bw);
+  float n = noise(vec2(col*0.45, uTime*(0.3 + uMotion*4.0)))*0.75 + noise(vec2(col*0.13 + 9.0, uTime*(0.2 + uMotion*1.5)))*0.55;
+  float hmax = r.w * mix(0.08, 1.0, uReach);
+  float h = hmax * clamp(n, 0.0, 1.0) * (0.1 + 0.9*uLevel) * uStrength;
+  float segH = max(uCell*0.55, 3.0);
+  float lit = step(y, h) * step(0.14, fx) * step(fx, 0.86) * step(0.28, fract(y/segH));
+  float cap = step(h + segH*0.6, y) * step(y, h + segH*1.2) * step(0.14, fx) * step(fx, 0.86) * 0.7;
+  gShade = clamp(y / max(hmax, 1.0), 0.0, 1.0);
+  return max(lit, cap);
+}
+
+
+// Glow intensity without the core out-param.
+float fxF(vec2 q){ float c; return F(q, c); }
+// Same, but a tap outside any active window returns the fallback (no false edges at window walls).
+float fxFm(vec2 q, float fb){ return mask(q) > 0.5 ? fxF(q) : fb; }
+// Crisp ink from the linear atlas (the repo uses smoothstep(.12,.78) on its atlas sample).
+float fxInk(float idx, vec2 f){ return smoothstep(0.10, 0.65, glyph(idx, f)); }
+// 5-tap blurred glyph, for phosphor halo / bloom / tilt-shift melt.
+float fxSoft(float idx, vec2 f, float r){
+  vec2 o = vec2(r, r*0.62);
+  return 0.2*(glyph(idx, f) + glyph(idx, f + vec2(o.x, 0.0)) + glyph(idx, f - vec2(o.x, 0.0))
+            + glyph(idx, f + vec2(0.0, o.y)) + glyph(idx, f - vec2(0.0, o.y)));
+}
+// Cell-footprint average (the repo samples its render at the cell's mip level; we box-filter 4 taps).
+float fxBox(vec2 cc, vec2 cs, out float core){
+  float c0, c1, c2, c3;
+  float v = F(cc + vec2(-0.25, -0.25)*cs, c0) + F(cc + vec2(0.25, -0.25)*cs, c1)
+          + F(cc + vec2(-0.25, 0.25)*cs, c2) + F(cc + vec2(0.25, 0.25)*cs, c3);
+  core = 0.25*(c0 + c1 + c2 + c3);
+  return 0.25*v;
+}
+// Edge-direction glyph from a gradient, the repo's 4-way quantisation offset by pi/8.
+// Returns an FX index: 12 vertical bar, 11 backslash, 13 horizontal box line, 10 slash.
+float fxDirGlyph(vec2 gr){
+  float a4 = mod(atan(gr.y, gr.x + 1e-6) + 0.3927, 3.14159265)/0.785398;
+  return a4 < 1.0 ? 12.0 : (a4 < 2.0 ? 11.0 : (a4 < 3.0 ? 13.0 : 10.0));
+}
+// The horizontal box line is narrower than the atlas cell; sample its middle column so it spans the cell
+// (the repo draws its em dash as a full-width rect for the same reason).
+vec2 fxStretch(float idx, vec2 f){ return idx == 13.0 ? vec2(0.5, f.y) : f; }
+float fxSeg(vec2 q, vec2 a, vec2 b){ vec2 pa = q - a, ba = b - a; float h = clamp(dot(pa, ba)/dot(ba, ba), 0.0, 1.0); return length(pa - ba*h); }
+// ANSI/VGA 16-colour palette entry i (0..15), built procedurally (no arrays).
+vec3 fxAnsi(float i){
+  vec3 c = vec3(mod(i, 2.0), mod(floor(i/2.0), 2.0), mod(floor(i/4.0), 2.0));
+  return i < 8.0 ? c*0.667 : c*0.667 + 0.333;
+}
+
+void main(){
+  vec2 p = gl_FragCoord.xy;
+  gTint = vec3(1.0); gShade = 0.0; gDpx = 1e5;
+  float core;
+  float A = F(p, core);
+  float edgeDist = gDpx;
+  float At = A, shade = A;
+  float t = uTime;
+  float m = 0.15 + uMotion*1.7;
+
+  if (uTex == 1) {            // grain
+    float gn = hash(floor(p/max(1.0,uCell)) + floor(t*24.0)*vec2(0.37, 0.71));
+    At = clamp(A*(0.25 + 1.5*gn) + step(0.985, gn)*A*0.8, 0.0, 1.0);
+  } else if (uTex == 2) {     // dither
+    At = step(bayer8(floor(p/uCell)) + 0.002, A) * (0.55 + 0.45*A);
+  } else if (uTex == 3 || uTex == 13 || uTex == 15 || uTex == 19 || uTex == 14) { // square-cell patterns
+    vec2 cs = vec2(uCell);
+    vec2 cid = floor(p/cs);
+    vec2 cc = (cid + 0.5)*cs;
+    float cco; float Ac = F(cc, cco); shade = Ac; core = cco;
+    vec2 f = fract(p/cs);
+    if (uTex == 3) {          // halftone
+      float rad = sqrt(Ac)*uCell*0.62;
+      At = (1.0 - smoothstep(rad - 1.0, rad + 0.6, length(p - cc))) * (0.5 + 0.5*Ac);
+    } else if (uTex == 13) {  // mosaic
+      float e = min(min(f.x, f.y), min(1.0-f.x, 1.0-f.y));
+      At = floor(Ac*5.0 + 0.5)/5.0 * step(0.07, e);
+    } else if (uTex == 15) {  // led
+      float on = floor(Ac*4.0 + 0.5)/4.0;
+      float dot_ = 1.0 - smoothstep(0.26, 0.36, length(f - 0.5));
+      At = dot_ * max(on, 0.06*uLevel);
+    } else if (uTex == 14) {  // truchet
+      vec2 g = f; if (hash(cid) > 0.5) g.x = 1.0 - g.x;
+      float d = min(abs(length(g) - 0.5), abs(length(g - 1.0) - 0.5));
+      At = (1.0 - smoothstep(0.05, 0.12, d)) * Ac * 1.3 + Ac*0.06;
+    } else {                  // shapes
+      vec2 q = (f - 0.5)*2.0;
+      float s = sqrt(Ac)*1.05;
+      float ang = (hash(cid) - 0.5)*0.6 + t*m*0.3*(hash(cid + 3.0) - 0.5);
+      float ca = cos(ang), sa = sin(ang);
+      vec2 qr = vec2(ca*q.x - sa*q.y, sa*q.x + ca*q.y);
+      float d;
+      if (uShape == 1) d = (abs(qr.x) + abs(qr.y)) - s;
+      else if (uShape == 2) d = sdStar5(qr, s*0.95, 0.45);
+      else if (uShape == 3) d = sdHeart(q/max(s,0.01)*0.62 + vec2(0.0, 0.52)) * max(s,0.01)/0.62;
+      else if (uShape == 4) d = min(sdBox(qr, vec2(s, s*0.3)), sdBox(qr, vec2(s*0.3, s)));
+      else if (uShape == 5) d = sdTri(qr, s*0.85);
+      else if (uShape == 6) d = abs(length(q) - s*0.75) - 0.13*s;
+      else d = length(q) - s;
+      At = (1.0 - smoothstep(-0.05, 0.05, d)) * (0.5 + 0.5*Ac) * step(0.02, Ac);
+    }
+    At *= mask(p);
+  } else if (uTex == 4 || uTex == 5) { // ascii / symbols
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs);
+    vec2 cc = (cid + 0.5)*cs;
+    float cco; float Ac = F(cc, cco); shade = Ac; core = cco;
+    vec2 f = fract(p/cs);
+    if (uTex == 4) {
+      float idx = floor(Ac*(uGlyphs - 0.001));
+      At = glyph(idx, f) * (0.45 + 0.75*Ac) * step(0.015, Ac);
+    } else {
+      float r = hash(cid);
+      float idx = floor(hash(cid + floor(t*m*3.0 + r*10.0))*uGlyphs);
+      At = glyph(idx, f) * smoothstep(r*0.55, r*0.55 + 0.12, Ac) * (0.5 + 0.7*Ac);
+    }
+    At *= mask(p);
+  } else if (uTex == 6) {      // glyph rain
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs);
+    float rows = uRes.y/cs.y + 12.0;
+    float hc = hash(vec2(cid.x, 7.1));
+    float spd = (0.5 + hc*1.3)*m*9.0 + 1.0;
+    float head = rows - mod(t*spd + hc*rows, rows) - 6.0;
+    float dist = cid.y - head;
+    float trail = dist >= 0.0 ? exp(-dist/(5.0 + hc*14.0)) : 0.0;
+    float headHit = (dist >= 0.0 && dist < 1.0) ? 1.0 : 0.0;
+    float idx = floor(hash(cid + floor(t*(1.5 + hash(cid)*6.0)))*uGlyphs);
+    float gch = glyph(idx, fract(p/cs));
+    float w = clamp(A*1.8, 0.0, 1.0) + 0.08*uLevel;
+    At = gch * trail * w * mask(p);
+    shade = clamp(trail*0.6 + headHit, 0.0, 1.0);
+    core = headHit;
+  } else if (uTex == 7) {      // honeycomb
+    vec2 uv = p/uCell;
+    vec2 rr = vec2(1.0, 1.7320508), hh = rr*0.5;
+    vec2 a = mod(uv, rr) - hh, b = mod(uv - hh, rr) - hh;
+    vec2 gv = dot(a,a) < dot(b,b) ? a : b;
+    vec2 cc = (uv - gv)*uCell;
+    float cco; float Ac = F(cc, cco); shade = Ac; core = cco;
+    vec2 ap = abs(gv);
+    float hd = max(dot(ap, normalize(vec2(1.0, 1.7320508))), ap.x);
+    float rim = smoothstep(0.40, 0.47, hd);
+    At = Ac*(0.28 + 0.9*rim) * step(hd, 0.495) * mask(p);
+  } else if (uTex == 8) {      // triangle shards
+    vec2 uv = p/uCell;
+    float bb = uv.y/0.8660254, aa = uv.x - 0.5*bb;
+    vec2 gi = floor(vec2(aa, bb)), gf = fract(vec2(aa, bb));
+    float up = step(1.0, gf.x + gf.y);
+    vec2 c = gi + mix(vec2(1.0/3.0), vec2(2.0/3.0), up);
+    vec2 cc = vec2(c.x + 0.5*c.y, 0.8660254*c.y)*uCell;
+    float e = up > 0.5 ? min(min(1.0-gf.x, 1.0-gf.y), gf.x+gf.y-1.0) : min(min(gf.x, gf.y), 1.0-gf.x-gf.y);
+    float cco; float Ac = F(cc, cco); shade = Ac*(0.5 + 0.8*hash(gi + up*7.0)); core = cco;
+    At = Ac*(0.35 + 0.75*hash(gi + up*7.0)) * smoothstep(0.02, 0.06, e) * mask(p);
+  } else if (uTex == 9) {      // crystal (voronoi)
+    vec2 uv = p/(uCell*1.6);
+    vec2 g = floor(uv), f = fract(uv);
+    float d1 = 8.0, d2 = 8.0; vec2 best = vec2(0.0); float bh = 0.0;
+    for (int j=-1; j<=1; j++) for (int i=-1; i<=1; i++) {
+      vec2 o = vec2(float(i), float(j));
+      vec2 h = hash22(g + o);
+      vec2 pt = o + 0.5 + 0.38*sin(t*m*0.8 + 6.2831*h);
+      float d = length(pt - f);
+      if (d < d1) { d2 = d1; d1 = d; best = g + pt; bh = h.x; } else if (d < d2) { d2 = d; }
+    }
+    vec2 cc = best*uCell*1.6;
+    float cco; float Ac = F(cc, cco); core = cco;
+    float edge = 1.0 - smoothstep(0.0, 0.07, d2 - d1);
+    At = (Ac*(0.2 + 0.55*bh) + edge*Ac*1.1) * mask(p);
+    shade = Ac*(0.5 + 0.5*bh) + edge*0.4;
+  } else if (uTex == 10) {     // crt
+    float sl = 0.5 + 0.5*cos(6.2831*p.y/max(uCell*1.5, 2.0));
+    float roll = smoothstep(0.08, 0.0, abs(fract(p.y/uRes.y - t*0.12*m) - 0.5) - 0.38);
+    At = A*(0.3 + 0.75*sl)*(0.93 + 0.07*sin(t*50.0)) + A*roll*0.35;
+    float sub = mod(floor(p.x/max(1.0, uCell*0.5)), 3.0);
+    gTint = mix(vec3(1.0), sub < 1.0 ? vec3(1.35,0.75,0.75) : (sub < 2.0 ? vec3(0.75,1.35,0.75) : vec3(0.75,0.75,1.35)), 0.55);
+  } else if (uTex == 11) {     // contour
+    float N = mix(4.0, 18.0, uTexSize);
+    float v = A*N - t*m*0.35;
+    float d = abs(fract(v + 0.5) - 0.5);
+    float major = step(0.5, fract(floor(v + 0.5)*0.25 + 0.01));
+    At = ((1.0 - smoothstep(0.03, 0.09, d))*(0.75 + 0.35*major) + A*0.1) * step(0.01, A);
+    shade = A;
+  } else if (uTex == 12) {     // hatch
+    float sp = uCell;
+    float wob = (noise(p/37.0) - 0.5)*sp*0.5;
+    float l1 = 1.0 - smoothstep(0.08, 0.2, abs(fract((dot(p, vec2(0.7071, 0.7071)) + wob)/sp) - 0.5));
+    float l2 = 1.0 - smoothstep(0.08, 0.2, abs(fract((dot(p, vec2(0.7071, -0.7071)) + wob)/sp) - 0.5));
+    float l3 = 1.0 - smoothstep(0.08, 0.2, abs(fract((p.y + wob)/sp) - 0.5));
+    At = max(l1*step(0.08, A), max(l2*step(0.35, A), l3*step(0.65, A))) * (0.5 + 0.5*A);
+  } else if (uTex == 16) {     // stripes
+    float v = fract((p.x + p.y)/(uCell*2.0) - t*m*0.5);
+    float s = smoothstep(0.46, 0.5, v) - smoothstep(0.96, 1.0, v);
+    At = A*(0.1 + 0.95*s);
+  } else if (uTex == 17) {     // equalizer
+    float lit = eqbars(p, uR0)*uAct.x + eqbars(p, uR1)*uAct.y + eqbars(p, uR2)*uAct.z;
+    At = clamp(lit*(0.55 + 0.45*(1.0 - gShade)) + A*0.2, 0.0, 1.0);
+    shade = 1.0 - gShade*0.85; core = (1.0 - gShade)*lit;
+  } else if (uTex == 18) {     // sonar
+    float w = fract(edgeDist/(uCell*3.0) - t*m*0.8);
+    At = A*(0.15 + 1.3*pow(w, 7.0));
+  } else if (uTex == 20) {     // electric
+    vec2 q = p/uScale*1.6;
+    float v1 = fbm(q + vec2(t*0.35*m, -t*0.7*m));
+    float v2 = fbm(q*1.7 + vec2(-t*0.5*m, t*0.3*m) + 4.0);
+    float veins = pow(1.0 - abs(v1*2.0 - 1.0), 14.0) + 0.7*pow(1.0 - abs(v2*2.0 - 1.0), 18.0);
+    veins *= 0.75 + 0.25*hash(vec2(floor(t*18.0), 1.0));
+    At = clamp(A*0.22 + veins*A*3.2, 0.0, 1.0);
+    shade = clamp(A*0.5 + veins*1.5, 0.0, 1.0);
+  } else if (uTex == 21) {     // caustics
+    vec2 q = mod(p/uScale*2.2 + vec2(0.0, -t*0.05), 6.2831) - 250.0;
+    vec2 i = q; float c = 1.0; float inten = 0.005;
+    for (int n = 0; n < 4; n++) {
+      float tt = t*m*0.35*(1.0 - (3.5/float(n+1)));
+      i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+      c += 1.0/length(vec2(q.x/(sin(i.x + tt)/inten), q.y/(cos(i.y + tt)/inten)));
+    }
+    c /= 4.0; c = 1.17 - pow(c, 1.4);
+    float v = pow(abs(c), 7.0);
+    At = clamp(A*0.3 + v*A*1.8, 0.0, 1.0);
+    shade = clamp(A*0.6 + v, 0.0, 1.0);
+  } else if (uTex == 22) {     // silk
+    float y = p.y + sin(p.x/(uScale*0.55) + t*m*1.4)*uCell*1.6 + sin(p.x/(uScale*0.21) - t*m*0.9)*uCell*0.5;
+    float d = abs(fract(y/uCell) - 0.5);
+    At = A*(0.12 + 1.0*smoothstep(0.36, 0.5, d));
+  } else if (uTex == 23) {     // glitch
+    float band = floor(p.y/(uCell*3.0));
+    float tick = floor(t*m*9.0);
+    float trig = hash(vec2(band, tick));
+    float off = trig > 0.8 ? (hash(vec2(band*1.3, tick)) - 0.5)*uCell*14.0 : 0.0;
+    float cg; float Ag = F(p + vec2(off, 0.0), cg);
+    At = Ag * mask(p) * (0.85 + 0.3*step(0.97, hash(vec2(floor(p.x/(uCell*4.0)), band + tick))));
+    if (off != 0.0) gTint = hash(vec2(band, tick + 3.0)) > 0.5 ? vec3(1.4, 0.55, 1.2) : vec3(0.55, 1.25, 1.4);
+    shade = Ag; core = cg;
+  } else if (uTex == 24) {     // blueprint grid
+    float sp = uCell*1.6;
+    vec2 g1 = min(fract(p/sp), 1.0 - fract(p/sp))*sp;
+    vec2 g2 = min(fract(p/(sp*4.0)), 1.0 - fract(p/(sp*4.0)))*sp*4.0;
+    float minor = 1.0 - smoothstep(0.4, 1.3, min(g1.x, g1.y));
+    float major = 1.0 - smoothstep(0.8, 2.0, min(g2.x, g2.y));
+    At = A*(0.1 + 0.6*minor + 1.0*major);
+// ===== BEGIN MODE 25: edge ink =====
+  } else if (uTex == 25) {     // ascii-fx: edge ink (glyphs follow the gradient direction of the glow)
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float N = mix(3.0, 8.0, uTexSize);
+    float vC = sqrt(Ac)*N;
+    // neighbours outside the window reuse the centre value, so window walls do not read as edges
+    float vR = sqrt(fxFm(cc + vec2(cs.x, 0.0), Ac))*N, vL = sqrt(fxFm(cc - vec2(cs.x, 0.0), Ac))*N;
+    float vU = sqrt(fxFm(cc + vec2(0.0, cs.y), Ac))*N, vD = sqrt(fxFm(cc - vec2(0.0, cs.y), Ac))*N;
+    vec2 gr = vec2(vR - vL, (vU - vD)*0.62);
+    float per = 0.5*length(vec2(vR - vL, vU - vD));              // level change per cell
+    float dl = abs(fract(vC + 0.5) - 0.5);                       // distance to the nearest contour level
+    float isE = step(dl, 0.55*per) * step(0.02, per) * step(0.012, Ac);
+    float eI = fxDirGlyph(gr);
+    float dI = floor(clamp(Ac*1.4, 0.0, 0.999)*3.0);            // interior: quiet ' . :'
+    float ink = isE > 0.5 ? fxInk(eI, fxStretch(eI, f)) : fxInk(dI, f)*0.45;
+    At = (ink*(0.6 + 0.7*Ac) + Ac*0.07) * mask(p);
+    shade = Ac; core = isE > 0.5 ? max(cco, 0.75) : cco*0.3;
+// ===== END MODE 25 =====
+
+
+// ===== BEGIN MODE 26: fine ramp (70 glyphs) =====
+  } else if (uTex == 26) {     // ascii-fx: 70-glyph luminance ramp, graded + ordered-dithered
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = fxBox(cc, cs, cco);
+    float x = pow(clamp(Ac, 0.0, 1.0), 0.72);                    // lift the faint top of the glow
+    x = mix(x, x*x*(3.0 - 2.0*x), 0.5);                          // repo grade: half S-curve for contrast
+    float idx = clamp(floor(x*(uGlyphs - 1.0) + bayer4(cid)), 0.0, uGlyphs - 1.0);  // dither between neighbours
+    At = (fxInk(idx, f)*(0.4 + 0.85*x) + x*0.05) * step(0.008, Ac) * mask(p);
+    shade = x; core = cco;
+// ===== END MODE 26 =====
+
+
+// ===== BEGIN MODE 27: diorama =====
+  } else if (uTex == 27) {     // ascii-fx: a lit miniature landscape (sea, sand, grass, woods, rock, peaks) revealed by the glow
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float ns = uScale*1.1;
+    vec2 pan = vec2(t*m*0.025, 0.0);                             // slow sideways pan, like the repo's camera sweep
+    vec2 nq = cc/ns + pan;
+    float hC = (fbm(nq) - 0.47)*3.2 + 0.5;
+    float hR = (fbm(nq + vec2(cs.x/ns, 0.0)) - 0.47)*3.2 + 0.5;
+    float hU = (fbm(nq + vec2(0.0, cs.y/ns)) - 0.47)*3.2 + 0.5;
+    vec2 dh = vec2(hR - hC, hU - hC);
+    vec3 nrm = normalize(vec3(-dh*14.0, 1.0));
+    vec3 sun = normalize(vec3(-0.55, 0.62, 0.56));               // low sun from the front-left, as in the repo
+    float lit = clamp(dot(nrm, sun)*1.5 - 0.35, 0.0, 1.0);
+    float slope = length(dh)*14.0;
+    float idx; vec3 cls;
+    if (hC < 0.36) {                                             // sea: - ~ = (repo water rule)
+      float w = noise(vec2(cid.x*0.22 - t*m*0.5, cid.y*0.7));
+      idx = hC < 0.22 ? 4.0 : (w > 0.55 ? 15.0 : 3.0); cls = vec3(0.7, 0.92, 1.35); lit = 0.55 + 0.3*w;
+    } else if (hC < 0.41) { idx = hash(cid) > 0.5 ? 1.0 : 2.0; cls = vec3(1.25, 1.12, 0.85); }   // sand . :
+    else if (hC < 0.6) {                                         // grass , ; with woods o O * + in patches
+      float wood = noise(cc/(ns*0.35) + 3.1);
+      idx = wood > 0.6 ? (lit > 0.6 ? 21.0 : (hash(cid) > 0.5 ? 20.0 : 6.0)) : (hash(cid) > 0.5 ? 18.0 : 19.0);
+      cls = wood > 0.6 ? vec3(0.85, 1.2, 0.8) : vec3(0.95, 1.15, 0.75);
+    } else if (hC < 0.74) { idx = slope > 0.5 ? fxDirGlyph(dh) : (lit > 0.5 ? 8.0 : 2.0); cls = vec3(1.0); }   // rock: strokes along slopes
+    else { idx = lit > 0.45 ? 16.0 : 7.0; cls = vec3(1.2, 1.2, 1.25); }                                    // peaks ^ #
+    vec2 fg = fxStretch(idx, f);
+    float melt = smoothstep(0.3, 0.05, Ac);                      // far from the edge, glyphs melt into haze (tilt-shift)
+    float ink = mix(fxInk(idx, fg), fxSoft(idx, fg, 0.3)*1.2, melt);
+    float L = Ac*(0.35 + 0.75*lit);
+    At = (ink*(0.35 + 1.1*L) + Ac*0.08*(0.3 + lit)) * step(0.01, Ac) * mask(p);
+    shade = clamp(0.25 + 0.75*lit, 0.0, 1.0)*Ac; core = lit*Ac*0.7 + cco*0.25;
+    gTint = cls*mix(vec3(0.78, 0.86, 1.15), vec3(1.12, 1.04, 0.9), lit);   // surface class tint x warm sun / cool shadow
+// ===== END MODE 27 =====
+
+
+// ===== BEGIN MODE 28: meadow =====
+  } else if (uTex == 28) {     // ascii-fx: wind-blown grass strokes, voice = gusts, flowers in the hot core
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float w = (noise(cid*vec2(0.05, 0.09) + vec2(-t*m*0.5, t*0.08))*2.0 - 1.0) * (0.7 + 0.9*uLevel);
+    float gust = noise(vec2(cid.x*0.035 - t*m*0.35, cid.y*0.05));
+    float bv = 0.55 + 0.75*hash(cid);                            // per-blade brightness (repo: .55 + rnd*.75)
+    float L = Ac*bv;
+    float idx = 12.0; vec2 fs = f; float flower = 0.0;
+    if (L < 0.07) idx = hash(cid + 2.0) > 0.55 ? 1.0 : 0.0;
+    else if (L < 0.14) idx = hash(cid + 2.0) > 0.4 ? 18.0 : 2.0;
+    else if (w < -0.28) idx = 11.0;
+    else if (w > 0.28) idx = 10.0;
+    else fs.x -= w*0.8*f.y;                                      // upright blades bend smoothly before they flip
+    if (Ac > 0.5 && hash(cid + 7.3) > 0.9) { idx = hash(cid + 1.1) > 0.5 ? 6.0 : 20.0; flower = 1.0; fs = f; }
+    At = (fxInk(idx, fs)*(0.45 + 0.8*L)*(0.75 + 0.5*gust) + Ac*0.06) * mask(p);
+    shade = L*(0.8 + 0.4*gust); core = flower > 0.5 ? 1.0 : cco*0.45;
+// ===== END MODE 28 =====
+
+
+// ===== BEGIN MODE 29: tide =====
+  } else if (uTex == 29) {     // ascii-fx: water bands rolling off the edge, foam where the glow front swashes
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float dE = gDpx;                                             // edge distance of this cell centre (set by F)
+    float n = noise(vec2(cid.x*0.2, t*0.35));
+    float front = 0.14 + 0.08*sin(t*m*1.3 + cid.x*0.21 + n*5.0); // swash line: reaches up, pulls back
+    float lace = noise(vec2(cid.x*0.6 + t*m*0.8, cid.y*0.9 - t*0.3));
+    float dd = Ac - front;
+    float aR = fxFm(cc + vec2(cs.x, 0.0), Ac), aL = fxFm(cc - vec2(cs.x, 0.0), Ac);
+    float aU = fxFm(cc + vec2(0.0, cs.y), Ac), aD = fxFm(cc - vec2(0.0, cs.y), Ac);
+    float shore = step(0.0, dd) * step(min(min(aR, aL), min(aU, aD)), front);   // water cell touching dry land
+    float per = 0.5*length(vec2(aR - aL, aU - aD));
+    float wv = noise(vec2(cid.x*0.16 - t*m*0.7, cid.y*0.55 + t*m*0.2));
+    float crest = 1.0 - smoothstep(0.0, 0.22, fract(dE/(cs.y*2.6) - t*m*0.3));
+    float idx = 0.0, foam = 0.0;
+    if (shore > 0.5 || (dd > 0.0 && dd < per*1.6 && lace > 0.62)) { foam = 1.0; idx = lace < 0.45 ? 6.0 : (lace < 0.7 ? 8.0 : 7.0); }   // * % #
+    else if (dd > 0.0) {
+      idx = Ac < 0.25 ? 3.0 : (Ac < 0.45 ? (wv > 0.5 ? 15.0 : 3.0) : (Ac < 0.75 ? 15.0 : 4.0));         // - ~ =
+      if (crest > 0.5 && Ac < 0.75) idx = 15.0;
+    } else if (Ac > 0.01 && hash(cid) > 0.6) idx = 1.0;          // a little sand above the waterline
+    float ink = fxInk(idx, f);
+    At = (ink*(foam > 0.5 ? 1.2 : (0.4 + 0.6*Ac + 0.35*crest)) + max(dd, 0.0)*0.12) * step(0.006, Ac) * mask(p);
+    shade = clamp(Ac*0.7 + crest*0.25, 0.0, 1.0); core = foam > 0.5 ? 1.0 : cco*0.3;
+// ===== END MODE 29 =====
+
+
+// ===== BEGIN MODE 30: voice bloom =====
+  } else if (uTex == 30) {     // ascii-fx: glyphs scale with voice; loud cells merge into 2x2 big glyphs with a halo
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), f = fract(p/cs);
+    vec2 bid = floor(cid/2.0), bcc = (bid*2.0 + 1.0)*cs;
+    float bco; float Ab = F(bcc, bco);
+    float ink = 0.0, halo = 0.0, Ac;
+    if (Ab > 0.7 - 0.25*uLevel) {
+      Ac = Ab; core = max(bco, 0.7);
+      float idx = floor(clamp(Ab, 0.0, 0.999)*uGlyphs);
+      float s = 0.82 + 0.22*uLevel;
+      vec2 q = (fract(p/(cs*2.0)) - 0.5)/s + 0.5;
+      float inb = step(0.0, q.x)*step(q.x, 1.0)*step(0.0, q.y)*step(q.y, 1.0);
+      ink = fxInk(idx, q)*inb;
+      halo = fxSoft(idx, q, 0.22)*inb*(0.5 + 1.0*uLevel);
+    } else {
+      vec2 cc = (cid + 0.5)*cs;
+      float cco; Ac = F(cc, cco); core = cco;
+      float idx = floor(clamp(Ac, 0.0, 0.999)*uGlyphs);
+      float s = mix(0.3, 1.0, clamp(Ac*(0.55 + 0.9*uLevel)*1.5, 0.0, 1.0));
+      vec2 q = (f - 0.5)/s + 0.5;
+      float inb = step(0.0, q.x)*step(q.x, 1.0)*step(0.0, q.y)*step(q.y, 1.0);
+      ink = fxInk(idx, q)*inb;
+      halo = fxSoft(idx, q, 0.2)*inb*0.3*uLevel;
+    }
+    At = (ink*(0.45 + 0.75*Ac) + halo*Ac + Ac*0.05) * step(0.015, Ac) * mask(p);
+    shade = Ac;
+// ===== END MODE 30 =====
+
+
+// ===== BEGIN MODE 31: transcript =====
+  } else if (uTex == 31) {     // ascii-fx: rows of text typing in with a block cursor; atlas IS the phrase
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float rh = hash(vec2(cid.y, 3.7));
+    float span = floor(uRes.x/cs.x) + 24.0;
+    float head = mod(t*(5.0 + 9.0*rh)*m*1.6 + rh*span, span);   // typing head column for this row
+    float age = head - cid.x - 1.0;                               // >= 0: already typed
+    float idx = mod(cid.x + floor(rh*97.0), uGlyphs);
+    float fade = exp(-max(age, 0.0)/(14.0 + 26.0*rh));
+    float typed = step(0.0, age);
+    float cur = step(floor(head), cid.x)*step(cid.x, floor(head)) * step(0.14, f.x)*step(f.x, 0.86)*step(0.1, f.y)*step(f.y, 0.86);
+    float vis = smoothstep(0.015, 0.1, Ac);
+    float ink = fxInk(idx, f)*typed*(0.2 + 0.8*fade);
+    At = ((ink + cur*0.85)*vis*(0.5 + 0.7*Ac) + Ac*0.04) * mask(p);
+    shade = Ac*(0.5 + 0.5*fade); core = max(cur, fade*fade*cco + fade*0.35);
+// ===== END MODE 31 =====
+
+
+// ===== BEGIN MODE 32: ANSI 16 =====
+  } else if (uTex == 32) {     // ascii-fx: ANSI-art cells: two nearest of the 16 ANSI colours as fg/bg, mixed with CP437 shade blocks
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = fxBox(cc, cs, cco);
+    float x = clamp(pow(Ac, 0.8)*1.15 + cco*0.15, 0.0, 1.0);
+    vec3 tc = mix(uColB*0.35, uColB, smoothstep(0.0, 0.4, x));
+    tc = mix(tc, uColA, smoothstep(0.72, 1.05, x));
+    tc = clamp(mix(vec3(dot(tc, vec3(0.3, 0.59, 0.11))), tc, 1.3), 0.0, 1.0);   // repo grade: saturation boost
+    vec3 c1 = vec3(0.0), c2 = vec3(0.0); float d1 = 1e9, d2 = 1e9;
+    for (int i = 1; i < 16; i++) {                               // nearest and second-nearest palette colours
+      vec3 pc = fxAnsi(float(i));
+      vec3 dv = pc - tc;
+      float d = dot(dv*vec3(0.30, 0.59, 0.11), dv) + 0.15*dot(dv, dv);
+      if (d < d1) { d2 = d1; c2 = c1; d1 = d; c1 = pc; } else if (d < d2) { d2 = d; c2 = pc; }
+    }
+    vec3 ab = c2 - c1;
+    float k = clamp(dot(tc - c1, ab)/max(dot(ab, ab), 1e-4), 0.0, 0.5) + 0.25*step(0.5, hash(cid))*step(x, 0.85);   // how far tc sits toward the 2nd colour
+    float lv = floor(k*4.0 + 0.5)*0.25;                         // 0, 1/4 light, 1/2 medium, 3/4 dark shade block
+    vec2 sub = floor(f*vec2(4.0, 8.0));
+    float fg2 = step(bayer4(sub) + 0.01, lv);                    // dot pattern: these sub-dots take colour 2
+    vec3 pcol = mix(c1, c2, fg2);
+    At = (0.4 + 0.45*x) * (0.82 + 0.18*step(0.12, f.y)) * step(0.03, x) * mask(p);   // faint row seams, like a text grid
+    shade = 1.0; core = 1.0;
+    gTint = pcol/max(uColA, vec3(0.05));                         // col == uColA here, so col*gTint == the palette colour
+// ===== END MODE 32 =====
+
+
+// ===== BEGIN MODE 33: phosphor terminal =====
+  } else if (uTex == 33) {     // ascii-fx: rolling refresh beam rewrites cells; phosphor decay, ghosts, halo, scanlines
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), cc = (cid + 0.5)*cs, f = fract(p/cs);
+    float cco; float Ac = F(cc, cco);
+    float rows = uRes.y/cs.y;
+    float rate = 0.3 + m*0.45;                                    // screen refreshes per second
+    float tt = t*rate - (rows - cid.y)/rows;                      // beam runs top to bottom
+    float ep = floor(tt), since = fract(tt)/rate;                 // seconds since the beam wrote this cell
+    float decay = exp(-since*3.5);
+    float idx  = clamp(floor(Ac*uGlyphs + (hash(cid + ep*0.731) - 0.5)*1.5), 0.0, uGlyphs - 1.0);
+    float idxO = clamp(floor(Ac*uGlyphs + (hash(cid + (ep - 1.0)*0.731) - 0.5)*1.5), 0.0, uGlyphs - 1.0);
+    float scan = 0.6 + 0.4*cos(6.2831*p.y/max(cs.y/3.0, 3.0));
+    float g1 = fxInk(idx, f);
+    float halo = fxSoft(idx, f, 0.3);
+    float ghost = fxSoft(idxO, f, 0.08)*exp(-since*7.0)*0.6;     // previous glyph lingers right after a rewrite
+    float beam = exp(-since*55.0);
+    float body = (g1*(0.3 + 1.3*decay)*scan + halo*0.9*(0.25 + 0.75*decay) + ghost) * (0.7 + 1.1*Ac) * step(0.02, Ac);
+    At = clamp(body + beam*0.3*smoothstep(0.0, 0.1, Ac) + Ac*0.08, 0.0, 1.0) * (0.96 + 0.04*sin(t*110.0)) * mask(p);
+    shade = Ac*(0.5 + 0.5*decay); core = clamp(decay*0.95 + beam, 0.0, 1.0);   // fresh writes flash pale, then cool to the outer colour
+// ===== END MODE 33 =====
+
+
+// ===== BEGIN MODE 34: box contours =====
+  } else if (uTex == 34) {     // ascii-fx: marching-squares isolines drawn as box-drawing strokes with rounded corners
+    vec2 cs = vec2(uCell*0.62, uCell);
+    vec2 cid = floor(p/cs), f = fract(p/cs), c0 = cid*cs;
+    float cco; float Ac = F(c0 + 0.5*cs, cco);
+    float N = mix(4.0, 10.0, uTexSize);
+    float off = t*m*0.15;                                         // bands creep outward
+    float b00 = floor(sqrt(fxF(c0))*N - off);
+    float b10 = floor(sqrt(fxF(c0 + vec2(cs.x, 0.0)))*N - off);
+    float b01 = floor(sqrt(fxF(c0 + vec2(0.0, cs.y)))*N - off);
+    float b11 = floor(sqrt(fxF(c0 + cs))*N - off);
+    float eB = b00 != b10 ? 1.0 : 0.0, eT = b01 != b11 ? 1.0 : 0.0;
+    float eL = b00 != b01 ? 1.0 : 0.0, eR = b10 != b11 ? 1.0 : 0.0;
+    float cnt = eB + eT + eL + eR;
+    vec2 lp = (f - 0.5)*cs;
+    float hw = max(0.7, uCell*0.06);
+    float d = 1e5;
+    if (cnt == 2.0 && eB + eT == 1.0) {                           // a turn: rounded corner arc
+      vec2 cn = vec2(eR > 0.5 ? 0.5 : -0.5, eT > 0.5 ? 0.5 : -0.5)*cs;
+      d = abs(length((lp - cn)/(0.5*cs)) - 1.0)*0.5*min(cs.x, cs.y);
+    } else {
+      if (eB > 0.5) d = min(d, fxSeg(lp, vec2(0.0), vec2(0.0, -0.5*cs.y)));
+      if (eT > 0.5) d = min(d, fxSeg(lp, vec2(0.0), vec2(0.0,  0.5*cs.y)));
+      if (eL > 0.5) d = min(d, fxSeg(lp, vec2(0.0), vec2(-0.5*cs.x, 0.0)));
+      if (eR > 0.5) d = min(d, fxSeg(lp, vec2(0.0), vec2( 0.5*cs.x, 0.0)));
+    }
+    float bmax = max(max(b00, b10), max(b01, b11));
+    float major = step(mod(bmax, 3.0), 0.5);
+    float line = 1.0 - smoothstep(hw*(1.0 + 0.6*major) - 0.5, hw*(1.0 + 0.6*major) + 0.7, d);
+    float node = step(2.5, cnt)*(1.0 - smoothstep(hw*2.2 - 0.6, hw*2.2 + 0.6, length(lp)));
+    At = (max(line, node)*(0.55 + 0.6*Ac)*(0.8 + 0.35*major) + Ac*0.06) * step(0.004, Ac) * mask(p);
+    shade = Ac; core = max(node, major*line*0.8) + cco*0.25;
+// ===== END MODE 34 =====
+
+  }
+
+  float a = (uTex == 0) ? A + (hash(p + t) - 0.5)/128.0*A : mix(A, At, uTexAmt);
+  a = clamp(a, 0.0, 1.0);
+
+  vec3 col;
+  if (uPal == 1) {
+    float x = clamp(core*0.6 + shade*0.8, 0.0, 1.0);
+    col = mix(uColB*0.3, uColB, smoothstep(0.0, 0.45, x));
+    col = mix(col, uColA, smoothstep(0.4, 0.85, x));
+    col = mix(col, vec3(1.0), smoothstep(0.88, 1.0, x)*0.8);
+  } else if (uPal == 2) {
+    col = hsv(p.x/uRes.x*1.2 + t*0.06*m + shade*0.15, 0.72, 1.0);
+  } else if (uPal == 3) {
+    float h = shade*1.4 + core*0.5 + p.y/uRes.y*0.4 + t*0.05;
+    col = mix(0.55 + 0.45*cos(6.2831*(h + vec3(0.0, 0.33, 0.67))), uColA, 0.2);
+  } else {
+    col = mix(uColB, uColA, clamp(core*1.15 + shade*0.35, 0.0, 1.0));
+  }
+  col = mix(col, vec3(1.0), uMilk*pow(clamp(shade,0.0,1.0), 1.5)*0.75);
+  col *= gTint;
+  gl_FragColor = vec4(col*a, a);
+}`;
+  const VS = `attribute vec2 aP; void main(){ gl_Position = vec4(aP, 0.0, 1.0); }`;
+
+  function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
+  const glyphList = id => Array.from(GLYPHSETS[id] || GLYPHSETS.ramp);
+  const FONT_STACK = `"JetBrains Mono", "DejaVu Sans Mono", "Noto Sans Mono", "Noto Sans Symbols 2", "Noto Sans CJK JP", "Segoe UI Symbol", ui-monospace, monospace`;
+
+  function buildAtlas() {
+    atlasKey = atlasWant();
+    if (!gl) return;
+    const list = glyphList(atlasKey);
+    atlasN = list.length;
+    const cw = 40, ch = 64, c = document.createElement("canvas");
+    c.width = cw * list.length; c.height = ch;
+    const x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = `700 46px ${FONT_STACK}`;
+    list.forEach((g, i) => x.fillText(g, i * cw + cw / 2, ch / 2 + 2, cw - 2));
+    if (!atlasTex) atlasTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  function initGL() {
+    if (!gl) { const d = document.createElement("div"); d.className = "nogl"; d.textContent = "This browser has WebGL turned off, so the glow can't draw."; stage.appendChild(d); return false; }
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "aP"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    ["uRes","uTime","uLevel","uStrength","uReach","uTurb","uScale","uDrift","uMilk","uTexAmt","uTexSize","uCell","uRadius","uGlyphs","uMotion","uEdges","uTex","uPal","uShape","uR0","uR1","uR2","uAct","uColA","uColB","uAtlas"].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+    buildAtlas();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(buildAtlas);
+    return true;
+  }
+  let glOK = false;
+  const sprites = new Map();
+  try { glOK = initGL(); } catch (e) { console.error(e); glOK = false; }
+
+  const TEX = { smooth: 0, grain: 1, dither: 2, halftone: 3, ascii: 4, symbols: 5, rain: 6, hex: 7, tri: 8, crystal: 9, crt: 10, contour: 11, hatch: 12, mosaic: 13, truchet: 14, led: 15, stripes: 16, eq: 17, sonar: 18, shapes: 19, electric: 20, caustics: 21, silk: 22, glitch: 23, grid: 24, edge: 25, ramp70: 26, relief: 27, meadow: 28, tide: 29, bloom: 30, typing: 31, ansi: 32, term: 33, iso: 34 };
+  const EDGE = { bottom: 0, sides: 1, all: 2 };
+  const PAL = { two: 0, ramp: 1, rainbow: 2, iri: 3 };
+  const SHAPE = { circle: 0, diamond: 1, star: 2, heart: 3, plus: 4, triangle: 5, ring: 6 };
+  // cell size in CSS px for each pattern, from the Size slider
+  const CELL = { grain: [1, 4], dither: [1, 6], halftone: [4, 16], ascii: [7, 21], symbols: [9, 24], rain: [9, 22], hex: [10, 40], tri: [12, 48], crystal: [10, 40], crt: [2, 6], hatch: [4, 12], mosaic: [5, 22], truchet: [10, 36], led: [6, 18], stripes: [8, 36], eq: [6, 18], sonar: [6, 24], shapes: [10, 34], silk: [5, 18], glitch: [3, 10], grid: [8, 24], edge: [8, 22], ramp70: [5, 14], relief: [8, 20], meadow: [8, 20], tide: [8, 20], bloom: [8, 22], typing: [9, 20], ansi: [6, 16], term: [9, 22], iso: [8, 24] };
+  function drawGL(t, lvl) {
+    if (!glOK || !rects.length) return;
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    const R = n => [rects[n].x * K, (H - rects[n].y - rects[n].h) * K, rects[n].w * K, rects[n].h * K];
+    gl.uniform4fv(U.uR0, R(0)); gl.uniform4fv(U.uR1, R(1)); gl.uniform4fv(U.uR2, R(2));
+    gl.uniform3fv(U.uAct, [0, 1, 2].map(i => (S.target === "all" || i === focusIdx) ? 1 : 0));
+    gl.uniform2f(U.uRes, glc.width, glc.height);
+    gl.uniform1f(U.uTime, t);
+    gl.uniform1f(U.uLevel, lvl);
+    gl.uniform1f(U.uStrength, S.strength);
+    gl.uniform1f(U.uReach, S.reach);
+    gl.uniform1f(U.uTurb, S.turb);
+    gl.uniform1f(U.uScale, (50 + S.scale * 330) * K);
+    gl.uniform1f(U.uDrift, S.drift * (reduce ? 0.2 : 1));
+    gl.uniform1f(U.uMilk, S.milk);
+    gl.uniform1f(U.uTexAmt, S.texAmt);
+    gl.uniform1f(U.uTexSize, S.texSize);
+    gl.uniform1f(U.uMotion, S.motion * (reduce ? 0.3 : 1));
+    const cr = CELL[S.tex] || [6, 20];
+    gl.uniform1f(U.uCell, (cr[0] + (cr[1] - cr[0]) * S.texSize) * K);
+    gl.uniform1f(U.uRadius, 12 * K);
+    gl.uniform1f(U.uGlyphs, atlasN);
+    gl.uniform1i(U.uEdges, EDGE[S.edges] || 0);
+    gl.uniform1i(U.uTex, TEX[S.tex] || 0);
+    gl.uniform1i(U.uPal, PAL[S.pal] || 0);
+    gl.uniform1i(U.uShape, SHAPE[S.shape] || 0);
+    gl.uniform3fv(U.uColA, hexRGB(S.colA));
+    gl.uniform3fv(U.uColB, hexRGB(S.colB));
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(U.uAtlas, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // ---------- particles ----------
+  const ctx = ptc.getContext("2d");
+  let parts = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const rgbStr = (hex, a) => { const [r, g, b] = hexRGB(hex).map(v => Math.round(v * 255)); return `rgba(${r},${g},${b},${a})`; };
+  function sprite(hex, kind) {
+    const key = kind + hex; if (sprites.has(key)) return sprites.get(key);
+    const s = document.createElement("canvas"); s.width = s.height = 64;
+    const x = s.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    if (kind === "disc") {
+      g.addColorStop(0, rgbStr(hex, 0.55)); g.addColorStop(0.72, rgbStr(hex, 0.42)); g.addColorStop(0.86, rgbStr(hex, 0.5)); g.addColorStop(1, rgbStr(hex, 0));
+    } else {
+      g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.18, rgbStr(hex, 0.9)); g.addColorStop(0.45, rgbStr(hex, 0.22)); g.addColorStop(1, rgbStr(hex, 0));
+    }
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    sprites.set(key, s); return s;
+  }
+  function edgePoint(r) {
+    const edges = S.edges === "bottom" ? ["b"] : S.edges === "sides" ? ["b", "b", "l", "r"] : ["b", "t", "l", "r"];
+    const e = edges[(Math.random() * edges.length) | 0];
+    if (e === "b") return { x: r.x + Math.random() * r.w, y: r.y + r.h - 1, nx: 0, ny: -1 };
+    if (e === "t") return { x: r.x + Math.random() * r.w, y: r.y + 27, nx: 0, ny: 1 };
+    if (e === "l") return { x: r.x + 1, y: r.y + 26 + Math.random() * (r.h - 26), nx: 1, ny: 0 };
+    return { x: r.x + r.w - 1, y: r.y + 26 + Math.random() * (r.h - 26), nx: -1, ny: 0 };
+  }
+  function confettiColor() {
+    if (S.pal === "rainbow" || S.pal === "iri") return `hsl(${(Math.random() * 360) | 0} 90% 65%)`;
+    return [S.colA, S.colB, S.pColor, "#ffffff"][(Math.random() * 4) | 0];
+  }
+  function spawn(r, kind, gen = 0, from = null) {
+    const P = { r, kind, gen, life: 0, seed: Math.random() * 100, rot: rnd(0, 6.28), vr: rnd(-3, 3), size: 1 };
+    if (from) {
+      const a = Math.atan2(from.vy, from.vx) + rnd(-0.8, 0.8), sp = Math.hypot(from.vx, from.vy) * 0.75;
+      return parts.push(Object.assign(P, { x: from.x, y: from.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, max: from.max * 0.55 }));
+    }
+    const e = edgePoint(r), dir = Math.atan2(e.ny, e.nx);
+    const reachPx = (S.edges === "bottom" ? r.h : Math.min(r.w, r.h) * 0.5) * (0.12 + 0.8 * S.reach);
+    let a, sp;
+    switch (kind) {
+      case "spark": a = dir + rnd(-0.6, 0.6); sp = rnd(120, 380); Object.assign(P, { x: e.x, y: e.y, max: rnd(0.45, 1.35) }); break;
+      case "dust": a = dir + rnd(-0.7, 0.7); sp = rnd(10, 38); Object.assign(P, { x: e.x, y: e.y, max: rnd(3, 7), size: rnd(0.5, 2.4) }); break;
+      case "embers": a = dir + rnd(-0.5, 0.5); sp = rnd(40, 110); Object.assign(P, { x: e.x, y: e.y, max: rnd(1.2, 2.6), size: rnd(0.6, 1.6) }); break;
+      case "bubbles": a = dir + rnd(-0.3, 0.3); sp = rnd(18, 50); Object.assign(P, { x: e.x, y: e.y, max: rnd(2.5, 5), size: rnd(2.5, 8) }); break;
+      case "snow": a = Math.PI / 2 + rnd(-0.3, 0.3); sp = rnd(14, 34); Object.assign(P, { x: r.x + Math.random() * r.w, y: r.y + 27, max: rnd(6, 12), size: rnd(0.6, 2.2) }); break;
+      case "fireflies": a = rnd(0, 6.28); sp = rnd(4, 14); Object.assign(P, { x: e.x + e.nx * rnd(0, reachPx), y: e.y + e.ny * rnd(0, reachPx), max: rnd(4, 8), size: rnd(1, 2.2) }); break;
+      case "confetti": a = dir + rnd(-0.55, 0.55); sp = rnd(180, 360); Object.assign(P, { x: e.x, y: e.y, max: rnd(2, 3.6), size: rnd(3, 6), color: confettiColor() }); break;
+      case "bokeh": a = dir + rnd(-0.6, 0.6); sp = rnd(4, 14); Object.assign(P, { x: e.x + e.nx * rnd(0, reachPx), y: e.y + e.ny * rnd(0, reachPx), max: rnd(3, 6), size: rnd(10, 32), alt: Math.random() < 0.4 }); break;
+      case "symbols": { a = dir + rnd(-0.4, 0.4); sp = rnd(18, 45); const gl_ = glyphList(S.glyphs).filter(c => c !== " "); Object.assign(P, { x: e.x, y: e.y, max: rnd(2.5, 4.5), size: rnd(10, 20), ch: gl_[(Math.random() * gl_.length) | 0] }); break; }
+    }
+    P.vx = Math.cos(a) * sp; P.vy = Math.sin(a) * sp;
+    parts.push(P);
+  }
+  const RATE = { spark: 260, dust: 120, embers: 90, bubbles: 30, snow: 40, fireflies: 10, confetti: 70, bokeh: 8, symbols: 16 };
+  function roundRectPath(c, r, rad) { c.beginPath(); if (c.roundRect) c.roundRect(r.x, r.y, r.w, r.h, rad); else c.rect(r.x, r.y, r.w, r.h); }
+  function stepParticles(dt, t, lvl) {
+    ctx.setTransform(K, 0, 0, K, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (S.particles === "off") { parts.length = 0; return; }
+    const kind = S.particles;
+    parts = parts.filter(p => p.kind === kind);
+    const slow = kind === "spark" ? 0.06 + S.pSpeed * 0.94 : 0.25 + S.pSpeed * 1.5;
+    const sdt = dt * slow;
+    const targets = rects.filter((_, i) => S.target === "all" || i === focusIdx);
+    for (const r of targets) {
+      const edgeLen = kind === "snow" ? r.w : S.edges === "bottom" ? r.w : S.edges === "sides" ? r.w + 2 * r.h : 2 * (r.w + r.h);
+      let rate = S.pAmount * Math.max(0, lvl - 0.05) * RATE[kind] * (edgeLen / 900);
+      if (kind === "spark") rate *= slow * 1.5 + 0.2;
+      let n = rate * dt; while (n > 0) { if (Math.random() < n && parts.length < 2600) spawn(r, kind); n -= 1; }
+    }
+    const pc = S.pColor;
+    const glow = sprite(pc, "glow");
+    for (const r of targets) {
+      ctx.save(); roundRectPath(ctx, r, 12); ctx.clip();
+      ctx.globalCompositeOperation = kind === "confetti" ? "source-over" : "lighter";
+      for (const p of parts) {
+        if (p.r !== r) continue;
+        const k = p.life / p.max, fade = Math.max(0, k < 0.1 ? k / 0.1 : 1 - (k - 0.1) / 0.9);
+        switch (kind) {
+          case "spark":
+            ctx.strokeStyle = rgbStr(pc, fade * 0.95); ctx.lineWidth = p.gen === 0 ? 1.6 : 1.1;
+            ctx.beginPath(); ctx.moveTo(p.x - p.vx * 0.045, p.y - p.vy * 0.045); ctx.lineTo(p.x, p.y); ctx.stroke();
+            ctx.globalAlpha = fade; ctx.drawImage(glow, p.x - 4, p.y - 4, 8, 8); ctx.globalAlpha = 1; break;
+          case "dust": {
+            const tw = 0.45 + 0.55 * Math.abs(Math.sin(t * (1.5 + p.seed % 3) + p.seed)), s = p.size * 4.2 * (0.7 + 0.5 * tw);
+            ctx.globalAlpha = fade * tw; ctx.drawImage(glow, p.x - s, p.y - s, s * 2, s * 2); ctx.globalAlpha = 1; break; }
+          case "embers": {
+            const fl = 0.6 + 0.4 * Math.sin(t * 20 + p.seed * 9), s = p.size * 4;
+            ctx.strokeStyle = rgbStr(pc, fade * 0.6 * fl); ctx.lineWidth = p.size;
+            ctx.beginPath(); ctx.moveTo(p.x - p.vx * 0.05, p.y - p.vy * 0.05); ctx.lineTo(p.x, p.y); ctx.stroke();
+            ctx.globalAlpha = fade * fl; ctx.drawImage(glow, p.x - s, p.y - s, s * 2, s * 2); ctx.globalAlpha = 1; break; }
+          case "bubbles": {
+            const pop = k > 0.92 ? 1 + (k - 0.92) * 6 : 1, s = p.size * pop;
+            ctx.strokeStyle = rgbStr(pc, fade * 0.7); ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, s, 0, 6.2832); ctx.stroke();
+            ctx.fillStyle = rgbStr("#ffffff", fade * 0.6);
+            ctx.beginPath(); ctx.arc(p.x - s * 0.35, p.y - s * 0.35, Math.max(0.6, s * 0.18), 0, 6.2832); ctx.fill(); break; }
+          case "snow": { const s = p.size * 3; ctx.globalAlpha = fade * 0.9; ctx.drawImage(glow, p.x - s, p.y - s, s * 2, s * 2); ctx.globalAlpha = 1; break; }
+          case "fireflies": {
+            const pu = Math.pow(0.5 + 0.5 * Math.sin(t * 1.7 + p.seed * 2), 3), s = p.size * 6;
+            ctx.globalAlpha = fade * (0.15 + 0.85 * pu); ctx.drawImage(glow, p.x - s, p.y - s, s * 2, s * 2); ctx.globalAlpha = 1; break; }
+          case "confetti":
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(Math.cos(p.rot * 2.3), 1);
+            ctx.globalAlpha = fade; ctx.fillStyle = p.color; ctx.fillRect(-p.size / 2, -p.size, p.size, p.size * 2);
+            ctx.restore(); break;
+          case "bokeh": {
+            const d = sprite(p.alt ? S.colB : pc, "disc");
+            ctx.globalAlpha = fade * 0.45; ctx.drawImage(d, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2); ctx.globalAlpha = 1; break; }
+          case "symbols":
+            ctx.globalAlpha = fade * 0.35; ctx.drawImage(glow, p.x - p.size, p.y - p.size, p.size * 2, p.size * 2);
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.sin(p.rot) * 0.4);
+            ctx.globalAlpha = fade; ctx.fillStyle = rgbStr(pc, 1); ctx.font = `600 ${p.size.toFixed(1)}px ${FONT_STACK}`;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(p.ch, 0, 0);
+            ctx.restore(); ctx.globalAlpha = 1; break;
+        }
+      }
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = "source-over";
+    const born = [];
+    parts = parts.filter(p => {
+      p.life += sdt;
+      switch (p.kind) {
+        case "spark": { p.vy += 70 * sdt; const d = Math.pow(0.35, sdt); p.vx *= d; p.vy *= d; if (p.gen < 2 && Math.random() < 2.2 * sdt) born.push(p); break; }
+        case "dust": { p.vx += Math.sin(t * 1.1 + p.seed) * 10 * sdt; p.vy += (S.edges === "bottom" ? -5 : 0) * sdt; const d = Math.pow(0.7, sdt); p.vx *= d; p.vy *= d; break; }
+        case "embers": { p.vx += Math.sin(t * 3 + p.seed) * 40 * sdt; p.vy -= 20 * sdt; const d = Math.pow(0.6, sdt); p.vx *= d; p.vy *= d; break; }
+        case "bubbles": p.vx = Math.sin(t * 2 + p.seed) * 12; p.vy -= 6 * sdt; break;
+        case "snow": p.vx += Math.sin(t * 0.8 + p.seed) * 6 * sdt; break;
+        case "fireflies": { p.vx += Math.sin(t * 0.7 + p.seed * 3) * 22 * sdt; p.vy += Math.cos(t * 0.9 + p.seed) * 22 * sdt; const d = Math.pow(0.5, sdt); p.vx *= d; p.vy *= d; break; }
+        case "confetti": { p.vy += 260 * sdt; const d = Math.pow(0.12, sdt); p.vx *= d; p.vy *= d; p.rot += p.vr * sdt * 3; break; }
+        case "symbols": p.rot += p.vr * 0.2 * sdt; break;
+      }
+      p.x += p.vx * sdt; p.y += p.vy * sdt;
+      return p.life < p.max;
+    });
+    for (const p of born) spawn(p.r, p.kind, p.gen + 1, p);
+  }
+
+  // ---------- voice level + typing ----------
+  const SAMPLE = "Okay, so the glow should rise from the whole window, not just the bottom. Maybe slow sparklers, like gold dust drifting up while I talk. Then I want to set the strength, the color and the texture myself. ";
+  const lives = [0, 1, 2].map(i => $("#live" + i));
+  let typed = 0, typeAcc = 0, level = 0, glowLevel = 0;
+  function vnoise(t) { return 0.5 + 0.5 * Math.sin(t * 1.7) * Math.sin(t * 2.9 + 1.3); }
+  function voiceTarget(t) {
+    if (S.voice === "steady") return 0.85;
+    if (S.voice === "hold") return holding ? 0.45 + 0.45 * Math.abs(Math.sin(t * 9.1 + Math.sin(t * 2.2) * 2)) * vnoise(t * 3) + 0.1 * Math.random() : 0;
+    if (t % 5.6 > 4.2) return 0;
+    const syl = 0.5 + 0.5 * Math.sin(t * 11 + Math.sin(t * 2.3) * 2.0), word = 0.5 + 0.5 * Math.sin(t * 3.7 + 1.3);
+    return Math.min(1, 0.22 + 0.62 * syl * word + 0.16 * Math.random());
+  }
+  const meterFill = $("#meterFill"), lvlTxt = $("#lvlTxt");
+
+  let last = performance.now(), T = 0;
+  function frame(now) {
+    let dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
+    if (paused) dt = 0;
+    T += dt;
+    const tgt = voiceTarget(T);
+    level += (tgt - level) * (tgt > level ? 1 - Math.exp(-dt * 22) : 1 - Math.exp(-dt * 5));
+    glowLevel += (level - glowLevel) * (level > glowLevel ? 1 - Math.exp(-dt * 7) : 1 - Math.exp(-dt * 2.2));
+    level = Math.min(1, Math.max(0, level)); glowLevel = Math.min(1, Math.max(0, glowLevel));
+    meterFill.style.width = (level * 100).toFixed(1) + "%";
+    lvlTxt.textContent = level.toFixed(2);
+    if (level > 0.25 && dt > 0) {
+      typeAcc += dt * 26 * level;
+      while (typeAcc >= 1) { typeAcc -= 1; typed++; }
+      if (typed > 150) typed = 0;
+      const start = (Math.floor(T / 40) * 37) % (SAMPLE.length - 160);
+      lives[focusIdx].textContent = SAMPLE.slice(start, start + typed);
+    }
+    try { drawGL(T, glowLevel); stepParticles(dt, T, level); } catch (e) { console.error(e); }
+    requestAnimationFrame(frame);
+  }
+
+  syncUI();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
