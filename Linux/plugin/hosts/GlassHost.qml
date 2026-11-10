@@ -13,8 +13,11 @@ Kit.PopupPanel {
   owner: softly
   open: softly ? softly.opened : false
   focusTarget: softly ? softly.keyboardItem : null
-  contentWidth: host.fittedContentWidth(Style.space(340))
-  contentHeight: host.fittedContentHeight(softly ? softly.contentImplicitHeight : 0, Style.space(700))
+  // Compact card by the bar, or the wide window centred on the bar (E).
+  centerOnBar: softly ? softly.expanded : false
+  contentWidth: host.fittedContentWidth(Style.space(softly && softly.expanded ? 1020 : 420))
+  contentHeight: softly && softly.expanded ? host.fittedContentHeight(Style.space(740), Style.space(740))
+                                           : host.fittedContentHeight(softly ? softly.contentImplicitHeight : 0, Style.space(860))
 
   Item { id: slotItem; anchors.fill: parent }
 }

@@ -55,6 +55,14 @@ The capsule, the groove's backlight and the bars take their colours from the Oma
 <img src="docs/demo-themes.gif" alt="Catppuccin Latte, Synthwave 84 and Tokyo Night, with a dictation under each" width="880">
 </div>
 
+## Recording glow
+
+While you dictate, light rises inside the window you're talking into and swells with your voice. There are 51 looks in six groups: milky haze and light, surface textures, ASCII and symbol type, ASCII FX (edge ink, a lit ASCII diorama, meadow, tide, a typing transcript, ANSI art and more, adapted from ascii-diorama; see THIRD_PARTY_NOTICES.md), patterns and shapes, and slow particles (sparklers, gold dust, fireflies, snow). Pick one under Key, language & pill › Glow look, or switch the glow off there.
+
+The looks were designed in the Glow Lab, a page where every setting is a slider. Its Copy settings button puts a look on the clipboard, and Paste a look from the Glow Lab saves it to Softly.
+
+The glow follows Softly's own dictations. When Omarchy's dictation keys run Superwhisper instead, it follows those too: a small helper asks Superwhisper when it is listening and reads the microphone level while it does. Only a loudness number is kept, in memory; no audio is stored or sent.
+
 ## The popover
 
 Click the microphone in the bar. Everything Softly can be asked lives here, and it works from the keyboard: Up and Down move between rows, Enter activates.

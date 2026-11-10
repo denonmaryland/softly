@@ -7,6 +7,7 @@ import QtQuick.Effects
 import qs.Commons as Commons
 import "Controller.js" as Keys
 import "Themes.js" as Themes
+import "glow"
 
 Item {
     id: root
@@ -16,6 +17,8 @@ Item {
     property bool locked: false
     property bool held: false
     property bool showing: false
+    // The pill is on screen (or still leaving it).
+    readonly property bool pillLive: showing || departure.running || presence > 0.002
     property var selectedScreen: Quickshell.screens[0]
     property var commands: []
     property real rms: 0
@@ -30,8 +33,8 @@ Item {
     // While hidden they snap, so a new session never replays the last ending.
     property real processingMix: displayState === "transcribing" ? 1 : 0
     property real completionMix: displayState === "complete" ? 1 : 0
-    Behavior on processingMix { enabled: panel.visible; NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
-    Behavior on completionMix { enabled: panel.visible; NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
+    Behavior on processingMix { enabled: root.pillLive; NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
+    Behavior on completionMix { enabled: root.pillLive; NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
     // Status glyph: three round-capped lines in a 14-unit box; unused lines
     // collapse to the centre so any shape morphs into any other.
     readonly property var glyphShapes: ({
@@ -55,13 +58,78 @@ Item {
     readonly property var themeColors: Themes.named(pillTheme)
     // Shared with the bar popover (Panel.qml); edits there apply live.
     readonly property string settingsPath: ((Quickshell.env("XDG_CONFIG_HOME") || "").startsWith("/") ? Quickshell.env("XDG_CONFIG_HOME") : Quickshell.env("HOME") + "/.config") + "/omarchy/softly.json"
+    // Recording glow (glow/Glow.qml): on unless turned off in the panel.
+    property var glowConfig: ({})
+    // The pill is optional: off, dictation still runs, sounds still play and
+    // the glow alone shows that Softly is listening.
+    property bool pillEnabled: true
+    property bool glowEnabled: true
+    property string dictationMode: "softly"
     function applySettings(text) {
         try {
             const s = JSON.parse(text)
             root.soundsEnabled = s.sounds !== false
             root.tapToStart = s.tapToStart !== false
             root.pillTheme = typeof s.pillTheme === "string" ? s.pillTheme : "omarchy"
+            root.pillEnabled = s.pill !== false
+            const g = s.glow && typeof s.glow === "object" ? s.glow : {}
+            root.glowEnabled = g.enabled !== false
+            root.glowConfig = g
+            root.dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
         } catch (e) {}
+    }
+    // When Omarchy's keys run another dictation app, a helper reports when it
+    // listens and the voice level, so the glow follows that app too.
+    property string omarchyBackend: ""
+    FileView {
+        path: ((Quickshell.env("XDG_CONFIG_HOME") || "").startsWith("/") ? Quickshell.env("XDG_CONFIG_HOME") : Quickshell.env("HOME") + "/.config") + "/omarchy/defaults/dictation"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.omarchyBackend = (text().trim().split("\n")[0] || "")
+        onLoadFailed: root.omarchyBackend = ""
+    }
+    readonly property bool watchOther: glowEnabled && dictationMode === "omarchy" && omarchyBackend === "superwhisper"
+    property bool otherRecording: false
+    property real otherRms: 0
+    Process {
+        id: otherWatch
+        command: [Qt.resolvedUrl("bin/softly-glow-watch").toString().replace("file://", ""), root.omarchyBackend]
+        running: root.watchOther
+        stdout: SplitParser {
+            onRead: data => {
+                try {
+                    const m = JSON.parse(data)
+                    if (typeof m.recording === "boolean") { root.otherRecording = m.recording; if (!m.recording) root.otherRms = 0 }
+                    if (typeof m.rms === "number") root.otherRms = Math.max(0, Math.min(1, m.rms))
+                } catch (e) {}
+            }
+        }
+        onExited: { root.otherRecording = false; root.otherRms = 0; if (root.watchOther) otherRestart.restart() }
+    }
+    Timer { id: otherRestart; interval: 2000; onTriggered: if (root.watchOther) otherWatch.running = true }
+    readonly property bool ownListening: recording || (previewing && displayState === "preview")
+    // The glow, the pill and the start sound all begin on the key press itself;
+    // Voxtype confirms ~170 ms later. If it never does, they let go after two
+    // seconds. Shared ease-out curve (see glow/Glow.qml) for every entrance.
+    readonly property var easeOut: [0.23, 1, 0.32, 1, 1, 1]
+    property bool starting: false
+    property double pressedAt: 0
+    function beginSession() {
+        if (showing || previewing) return
+        silentCycle = false; selectScreen(); startedAt = Date.now(); elapsed = 0; envelope = 0
+        levels = Array(19).fill(0); shown = Array(19).fill(0); outputReady = false
+        idleSettle.stop(); completionHold.stop()
+        displayState = "recording"
+        showing = true
+    }
+    Timer { id: startingTimeout; interval: 2000; onTriggered: { root.starting = false; if (root.daemon === "idle" && root.showing && !root.previewing) root.showing = false } }
+    Glow {
+        id: glowItem
+        enabled: root.glowEnabled
+        active: root.ownListening || root.starting || root.otherRecording
+        rms: root.ownListening ? root.rms : root.otherRms
+        config: root.glowConfig
     }
     FileView {
         path: root.settingsPath
@@ -86,20 +154,20 @@ Item {
     }
     ParallelAnimation {
         id: arrival
-        NumberAnimation { target: root; property: "presence"; to: 1; duration: 260; easing.type: Easing.OutCubic }
-        NumberAnimation { target: root; property: "surfaceOpacity"; to: 1; duration: 160; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "presence"; to: 1; duration: 240; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
+        NumberAnimation { target: root; property: "surfaceOpacity"; to: 1; duration: 160; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
         SequentialAnimation {
-            PauseAnimation { duration: 40 }
-            NumberAnimation { target: root; property: "contentPresence"; to: 1; duration: 180; easing.type: Easing.OutCubic }
+            PauseAnimation { duration: 30 }
+            NumberAnimation { target: root; property: "contentPresence"; to: 1; duration: 180; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
         }
     }
     // Motion still builds with ease-in; the fades are spread evenly so the
     // surface dissolves instead of popping off in the last frames.
     ParallelAnimation {
         id: departure
-        NumberAnimation { target: root; property: "presence"; to: 0; duration: 180; easing.type: Easing.InCubic }
-        NumberAnimation { target: root; property: "surfaceOpacity"; to: 0; duration: 180; easing.type: Easing.InOutQuad }
-        NumberAnimation { target: root; property: "contentPresence"; to: 0; duration: 110; easing.type: Easing.InOutQuad }
+        NumberAnimation { target: root; property: "presence"; to: 0; duration: 160; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
+        NumberAnimation { target: root; property: "surfaceOpacity"; to: 0; duration: 150; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
+        NumberAnimation { target: root; property: "contentPresence"; to: 0; duration: 100; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
     }
     function playCue(which) {
         if (!soundsEnabled || cue.running) return
@@ -128,7 +196,7 @@ Item {
     // Backlit groove: the accent glow under the waveform replaces the old status dot.
     readonly property real glowTarget: displayState === "transcribing" ? 0 : (displayState === "complete" ? 0.55 : 1)
     property real glow: glowTarget
-    Behavior on glow { enabled: panel.visible; NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+    Behavior on glow { enabled: root.pillLive; NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
     readonly property color floor: lightTheme ? Qt.darker(background, 1.12) : Qt.darker(background, 1.5)
     readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") + "/voxtype"
 
@@ -142,6 +210,12 @@ Item {
         const actions = controller.send(event, Date.now(), daemon)
         locked = controller.locked
         held = controller.held
+        if (actions.indexOf("start") >= 0) { pressedAt = Date.now(); starting = true; startingTimeout.restart(); beginSession() }
+        if (event === "reset" || actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) {
+            // A start that Voxtype never confirmed (or refused) leaves gracefully.
+            if (starting && daemon === "idle" && showing && !previewing) idleSettle.restart()
+            starting = false; startingTimeout.stop()
+        }
         for (let action of actions) { commands = commands.concat([action]); nextCommand() }
     }
     function nextCommand() {
@@ -157,7 +231,8 @@ Item {
         if (next !== "idle") {
             if (previewing) stopPreview()
             displayState = next
-            if (previous === "idle") { silentCycle = false; selectScreen(); startedAt = Date.now(); elapsed = 0; envelope = 0; levels = Array(19).fill(0); shown = Array(19).fill(0); outputReady = false; idleSettle.stop(); completionHold.stop() }
+            // Already shown on the key press (beginSession); don't restart its clock.
+            if (previous === "idle" && !starting) { silentCycle = false; selectScreen(); startedAt = Date.now(); elapsed = 0; envelope = 0; levels = Array(19).fill(0); shown = Array(19).fill(0); outputReady = false; idleSettle.stop(); completionHold.stop() }
             showing = true
         } else if (!previewing && showing) idleSettle.restart()
         if (next === "idle" || next === "transcribing") {
@@ -209,7 +284,7 @@ Item {
         }
     }
     FrameAnimation {
-        running: panel.visible
+        running: root.pillLive
         onTriggered: {
             root.phase += frameTime
             const k = 1 - Math.exp(-frameTime * 22)
@@ -227,6 +302,32 @@ Item {
         if (root.previewing) { root.stopPreview(); root.showing = false }
         else if (root.daemon === "idle") root.showing = false
         else root.handle("cancel")
+    }
+
+    // The dictation key reaches Softly as a Hyprland global shortcut
+    // (hl.dsp.global("softly:press") in ~/.config/hypr/softly.lua): no process
+    // per keypress, unlike the IPC calls below, which stay for scripts.
+    GlobalShortcut { appid: "softly"; name: "press"; description: "Softly: start or stop dictation (tap) or hold to talk"; onPressed: root.handle("press") }
+    // softly:release sits on a { release = true } bind, which Hyprland sends as
+    // the shortcut's *released* event; listen for both so a key-up is never
+    // missed (a missed one left the controller "held", ignoring every press).
+    // A second release is a no-op in Controller.js.
+    GlobalShortcut { appid: "softly"; name: "release"; description: "Softly: key released"; onPressed: root.handle("release"); onReleased: root.handle("release") }
+    GlobalShortcut { appid: "softly"; name: "toggle"; description: "Softly: start or stop dictation"; onPressed: root.handle("toggle") }
+    GlobalShortcut { appid: "softly"; name: "cancel"; description: "Softly: cancel dictation"; onPressed: root.cancelNow() }
+
+    // A 1×1 invisible layer that exists exactly while a dictation is under way;
+    // softly.lua binds Esc (cancel) while it is open, pill or no pill.
+    PanelWindow {
+        visible: root.showing
+        anchors { top: true; left: true }
+        implicitWidth: 1; implicitHeight: 1
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "softly-session"
+        WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {}
     }
 
     IpcHandler {
@@ -254,8 +355,9 @@ Item {
                 showing: root.showing, displayState: root.displayState, presence: root.presence,
                 surfaceOpacity: root.surfaceOpacity, contentPresence: root.contentPresence,
                 processingMix: root.processingMix, completionMix: root.completionMix, glyph: glyph.shape,
-                previewing: root.previewing, panelVisible: panel.visible, soundsEnabled: root.soundsEnabled, tapToStart: root.tapToStart, pillTheme: root.pillTheme, elapsed: root.elapsed, rms: root.rms,
-                background: root.background.toString(), accent: root.accent.toString()})
+                previewing: root.previewing, panelVisible: root.pillLive, starting: root.starting, pressedAt: root.pressedAt, glowOnset: glowItem.onset, soundsEnabled: root.soundsEnabled, tapToStart: root.tapToStart, pillTheme: root.pillTheme, elapsed: root.elapsed, rms: root.rms,
+                background: root.background.toString(), accent: root.accent.toString(),
+                glowEnabled: root.glowEnabled, glowLook: root.glowConfig.look || "milk", otherBackend: root.watchOther ? root.omarchyBackend : "", otherRecording: root.otherRecording})
         }
     }
     Timer { id: previewProcessing; interval: 3200; onTriggered: { if (root.previewing) root.displayState = "transcribing" } }
@@ -264,7 +366,9 @@ Item {
     PanelWindow {
         id: panel
         screen: root.selectedScreen
-        visible: root.showing || departure.running || root.presence > 0.002
+        // Mapped for as long as the pill is on, empty and click-through while
+        // idle: a fresh surface (and Hyprland's layer fade) made every start stutter.
+        visible: root.pillEnabled
         anchors { bottom: true }
         margins { bottom: 14 }
         implicitWidth: 189
@@ -274,7 +378,9 @@ Item {
         WlrLayershell.namespace: "softly"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        mask: Region { item: clockArea }
+        Region { id: clockRegion; item: clockArea }
+        Region { id: noRegion }
+        mask: root.pillLive ? clockRegion : noRegion
         Item {
             id: motionSurface
             width: 189; height: 64
@@ -408,7 +514,7 @@ Item {
                     x: 112; width: 41; height: 32.3
                     opacity: root.contentPresence
                     property real hoverMix: clockMouse.containsMouse && root.displayState !== "complete" ? 1 : 0
-                    Behavior on hoverMix { enabled: panel.visible; NumberAnimation { duration: 140; easing.type: Easing.InOutCubic } }
+                    Behavior on hoverMix { enabled: root.pillLive; NumberAnimation { duration: 140; easing.type: Easing.InOutCubic } }
                     // The timer clears before the glyph shows, so text and icon never overlap.
                     readonly property real timerMix: (1 - root.processingMix) * (1 - root.completionMix) * (1 - hoverMix)
                     scale: clockMouse.pressed ? 0.97 : 1
@@ -446,12 +552,12 @@ Item {
                                 property real y2: target[3]
                                 property real ink: target[4]
                                 property real stroke: glyph.shape === "more" ? 2.5 : 1.5
-                                Behavior on x1 { enabled: panel.visible; Morph {} }
-                                Behavior on y1 { enabled: panel.visible; Morph {} }
-                                Behavior on x2 { enabled: panel.visible; Morph {} }
-                                Behavior on y2 { enabled: panel.visible; Morph {} }
-                                Behavior on ink { enabled: panel.visible; Morph {} }
-                                Behavior on stroke { enabled: panel.visible; Morph {} }
+                                Behavior on x1 { enabled: root.pillLive; Morph {} }
+                                Behavior on y1 { enabled: root.pillLive; Morph {} }
+                                Behavior on x2 { enabled: root.pillLive; Morph {} }
+                                Behavior on y2 { enabled: root.pillLive; Morph {} }
+                                Behavior on ink { enabled: root.pillLive; Morph {} }
+                                Behavior on stroke { enabled: root.pillLive; Morph {} }
                                 width: Math.hypot(x2 - x1, y2 - y1) * glyph.unit + stroke
                                 height: stroke; radius: stroke / 2
                                 x: (x1 + x2) / 2 * glyph.unit - width / 2

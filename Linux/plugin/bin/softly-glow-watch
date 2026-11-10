@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Recording-glow feed for when Omarchy's dictation keys run another app.
+
+Softly draws its recording glow for its own Voxtype sessions from what it
+already knows. When Omarchy's dictation is handed to another backend, this
+helper tells the glow when that backend is listening and how loud the voice
+is. It prints JSON lines on stdout:
+
+    {"recording": true}      when listening starts or stops
+    {"rms": 0.031}           about 25 times a second while listening
+
+Supported backend: superwhisper (asks its local control socket for status).
+
+The level comes from `pw-record` (raw 16 kHz mono) and is reduced to one RMS
+number in memory, chunk by chunk. No audio is kept, written or sent anywhere,
+and the microphone is opened only while the backend itself is recording.
+
+    softly-glow-watch <backend>
+"""
+import json
+import math
+import os
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+POLL = 0.07          # status checks while idle, seconds
+CHUNK = 640          # samples per level reading (40 ms at 16 kHz)
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def superwhisper_socket():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    sw = os.environ.get("SUPERWHISPER_RUNTIME")
+    paths = [os.path.join(sw, "control.sock")] if sw else []
+    paths += [os.path.join(runtime, "superwhisper", "control.sock"),
+              os.path.join(runtime, "superwhisper-dev", "control.sock")]
+    for p in paths:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def superwhisper_recording():
+    """True while Superwhisper is listening, False otherwise; None if unreachable."""
+    path = superwhisper_socket()
+    if not path:
+        return None
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(0.5)
+            s.connect(path)
+            s.sendall(b'{"version":1,"command":"status"}\n')
+            buf = b""
+            while not buf.endswith(b"\n") and len(buf) < 1 << 20:
+                part = s.recv(65536)
+                if not part:
+                    break
+                buf += part
+        reply = json.loads(buf.decode("utf-8", "replace") or "{}")
+        return reply.get("phase") == "recording"
+    except (OSError, ValueError):
+        return None
+
+
+BACKENDS = {"superwhisper": superwhisper_recording}
+
+
+def rms(data):
+    n = len(data) // 2
+    if not n:
+        return 0.0
+    samples = struct.unpack("<%dh" % n, data[: n * 2])
+    return math.sqrt(sum(s * s for s in samples) / n) / 32768.0
+
+
+def open_mic():
+    try:
+        return subprocess.Popen(
+            ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16",
+             "--latency", "20ms", "--media-role", "Communication", "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+
+def close_mic(mic):
+    if mic:
+        mic.terminate()
+        try:
+            mic.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            mic.kill()
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in BACKENDS:
+        sys.stderr.write("usage: softly-glow-watch superwhisper\n")
+        return 2
+    check = BACKENDS[argv[1]]
+    recording, mic, ticks = False, None, 0
+    emit({"recording": False})
+    try:
+        while True:
+            if recording and mic and mic.stdout:
+                data = mic.stdout.read(CHUNK * 2)
+                if data:
+                    emit({"rms": round(rms(data), 5)})
+                else:
+                    close_mic(mic)
+                    mic = None
+                ticks += 1
+                if ticks % 3:
+                    continue
+            else:
+                time.sleep(POLL)
+            now = check()
+            if now is None:
+                now = False
+                time.sleep(1.0)
+            if now != recording:
+                recording = now
+                emit({"recording": recording})
+                if recording:
+                    mic = open_mic()
+                else:
+                    close_mic(mic)
+                    mic = None
+            elif recording and mic is None:
+                mic = open_mic()
+                time.sleep(POLL)
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    finally:
+        close_mic(mic)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

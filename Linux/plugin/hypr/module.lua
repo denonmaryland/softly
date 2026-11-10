@@ -7,15 +7,17 @@
 -- takes both away.
 @KEYS@
 
--- Esc cancels, bound only while the pill is on screen, so Esc reaches apps otherwise.
+-- Esc cancels, bound only while a dictation is under way (Softly maps a tiny
+-- "softly-session" layer for exactly that long, pill or no pill), so Esc
+-- reaches apps otherwise.
 local softly_esc = nil
 hl.on("layer.opened", function(layer)
-  if layer.namespace == "softly" and not softly_esc then
-    softly_esc = hl.bind("ESCAPE", hl.dsp.exec_cmd("omarchy-shell io.github.denonmaryland.softly cancel"), { description = "Softly: cancel dictation" })
+  if layer.namespace == "softly-session" and not softly_esc then
+    softly_esc = hl.bind("ESCAPE", hl.dsp.global("softly:cancel"), { description = "Softly: cancel dictation" })
   end
 end)
 hl.on("layer.closed", function(layer)
-  if layer.namespace == "softly" and softly_esc then
+  if layer.namespace == "softly-session" and softly_esc then
     softly_esc:unbind()
     softly_esc = nil
   end

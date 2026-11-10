@@ -5,6 +5,7 @@
     control.py set sounds true|false -> ~/.config/omarchy/softly.json
     control.py set tap true|false    -> tap to start and stop (false: hold-only), same file
     control.py set submit true|false -> a final spoken "submit" presses Enter, same file
+    control.py set pill true|false   -> show the pill while dictating (false: the glow alone), same file
     control.py set theme <id>        -> pill style (see Themes.js), same file
     control.py add <word>            -> Voxtype whisper.initial_prompt, restart daemon
     control.py remove <word>         -> same
@@ -23,6 +24,11 @@
     control.py hotkey <key>          -> save the dictation key and rewrite the Hyprland module for it
     control.py mode softly|omarchy [key] -> who owns the dictation keys (Omarchy 4.5+ only; softly.json)
     control.py teardown              -> undo setup (settings and vocabulary stay)
+    control.py glow on|off           -> recording glow over the focused window (softly.json "glow")
+    control.py glow look <id>        -> pick a look from glow/Looks.js; drops custom tweaks
+    control.py glow import           -> a look copied from the Glow Lab, as JSON on stdin
+    control.py glow set <key> <value> -> tune the current look (strength 0.9, colA #aabbcc, edges all, ...)
+    control.py set wide true|false   -> open the settings as the wide window (the panel remembers)
 
 Sounds are read live by Service.qml from softly.json, and so are the fixes,
 by ~/.local/bin/softly-fix, Voxtype's post-process command. The vocabulary is
@@ -184,9 +190,10 @@ VOXTYPE_KEYS = {
     "output.post_output_command": PASTE_DEST + " paste",
     "output.post_process.command": FIX_DEST,
     "output.post_process.fallback_on_empty": "false",  # all filler, or just "submit": type nothing
-    # Transcribe while you talk, cutting at pauses about every 15 s like the Mac and Windows apps.
-    "whisper.eager_processing": "true",
-    "whisper.eager_chunk_secs": "15.0",
+    # One pass over the whole recording. Voxtype's transcribe-while-you-talk decodes each
+    # ~15 s piece alone, and a piece that is mostly a pause comes back as video-outro text
+    # ("Thanks for watching!") in the middle of the dictation.
+    "whisper.eager_processing": "false",
     "osd.enabled": "false",      # the pill replaces Voxtype's overlay
     "hotkey.enabled": "false",   # Hyprland drives it
 }
@@ -300,8 +307,11 @@ def softly_keys(hotkey):
     same = [k for k in OMARCHY_LEGACY_KEYS if key_id(k) == key_id(hotkey)]
     lines = ['hl.unbind("%s")  -- Omarchy binds %s to its own dictation' % (same[0], same[0]) if same
              else "-- (Omarchy's F9 and Super + Ctrl + X dictation keys are left alone)"]
-    lines.append('o.bind("%s", "Softly: tap or hold to dictate", "omarchy-shell %s press")' % (hotkey, ID))
-    lines.append('o.bind("%s", "Softly: release", "omarchy-shell %s release", { release = true })' % (release_keys(hotkey), ID))
+    # Hyprland hands the key straight to the shell (a global shortcut Softly
+    # registers in Service.qml), so a press spawns no process: ~30-70 ms faster
+    # than running omarchy-shell, which matters most for how dictation starts.
+    lines.append('o.bind("%s", "Softly: tap or hold to dictate", hl.dsp.global("softly:press"))' % hotkey)
+    lines.append('o.bind("%s", "Softly: release", hl.dsp.global("softly:release"), { release = true })' % release_keys(hotkey))
     return lines
 
 
@@ -331,7 +341,9 @@ def voxtype_get(key):
 
 def setup_state():
     paste_ok = all(os.path.exists(d) and read_text(d) == read_text(s) for s, d in ((PASTE_SRC, PASTE_DEST), (FIX_SRC, FIX_DEST)))
-    vox_ok = shutil.which("voxtype") is not None and all(voxtype_get(k) == v for k, v in VOXTYPE_KEYS.items())
+    vox_installed = shutil.which("voxtype") is not None
+    vox_settings = {k: voxtype_get(k) for k in VOXTYPE_KEYS} if vox_installed else {}
+    vox_ok = vox_installed and all(vox_settings.get(k) == v for k, v in VOXTYPE_KEYS.items())
     hypr_ok = MARK in read_text(HYPRLAND) and os.path.exists(MODULE)
     return {
         "paste": paste_ok, "voxtype": vox_ok, "hypr": hypr_ok,
@@ -339,7 +351,8 @@ def setup_state():
         "stale": hypr_ok and module_stale(),
         "hotkey": module_hotkey(),
         "mode": module_mode(),
-        "voxtypeInstalled": shutil.which("voxtype") is not None,
+        "voxtypeInstalled": vox_installed,
+        "overlayOff": vox_installed and vox_settings.get("osd.enabled") == "false",
     }
 
 
@@ -387,7 +400,10 @@ def setup(hotkey):
             errors.append("Voxtype %s: %s" % (key, err or out))
     if errors:
         return errors
-    run(["systemctl", "--user", "restart", "voxtype"], timeout=30)
+    code, out, err = run(["systemctl", "--user", "restart", "voxtype"], timeout=30)
+    if code != 0:
+        return ["Voxtype settings were saved, but its restart failed. Apply setup again to activate them: "
+                + (err or out or "Could not restart Voxtype.")]
     # 3. Hyprland: the module, loaded by one marked line.
     backup(HYPRLAND)
     try:
@@ -514,6 +530,106 @@ def write_settings(data):
         json.dump(data, f, indent=2)
         f.write("\n")
     os.replace(tmp, SETTINGS)
+
+
+# Recording glow. Looks live in glow/Looks.js; these lists mirror its BASE keys
+# and enum values so a look pasted from the Glow Lab is checked before saving
+# (tests/test_glow.py keeps the two in step).
+GLOW_NUMBERS = ("strength", "reach", "turb", "scale", "drift", "milk", "texSize", "texAmt", "motion", "pAmount", "pSpeed")
+GLOW_COLORS = ("colA", "colB", "pColor")
+GLOW_CHOICES = {
+    "edges": ("bottom", "sides", "all"),
+    "target": ("focused", "all"),
+    "pal": ("two", "ramp", "rainbow", "iri"),
+    "tex": ("smooth", "grain", "dither", "halftone", "ascii", "symbols", "rain", "hex", "tri", "crystal", "crt",
+            "contour", "hatch", "mosaic", "truchet", "led", "stripes", "eq", "sonar", "shapes", "electric",
+            "caustics", "silk", "glitch", "grid", "edge", "ramp70", "relief", "meadow", "tide", "bloom", "typing",
+            "ansi", "term", "iso"),
+    "glyphs": ("ramp", "blocks", "braille", "binary", "kana", "hexd", "box", "music", "stars", "hearts", "arrows", "math",
+               "fx", "r70", "typing"),
+    "shape": ("circle", "diamond", "star", "heart", "plus", "triangle", "ring"),
+    "particles": ("off", "spark", "dust", "embers", "bubbles", "snow", "fireflies", "confetti", "bokeh", "symbols"),
+}
+GLOW_LOOK_RE = re.compile(r"^[a-z0-9-]{1,32}$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def glow_settings():
+    g = read_settings().get("glow")
+    return dict(g) if isinstance(g, dict) else {}
+
+
+def save_glow(g):
+    settings = read_settings()
+    settings["glow"] = g
+    write_settings(settings)
+
+
+def clean_glow_look(raw):
+    """The known, well-typed keys of a Glow Lab look; everything else dropped."""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for k in GLOW_NUMBERS:
+        v = raw.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+            out[k] = round(max(0.0, min(2.0, float(v))), 4)
+    for k in GLOW_COLORS:
+        v = raw.get(k)
+        if isinstance(v, str) and COLOR_RE.match(v):
+            out[k] = v.lower()
+    for k, allowed in GLOW_CHOICES.items():
+        if raw.get(k) in allowed:
+            out[k] = raw[k]
+    return out
+
+
+def glow_import(text):
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return ["That isn't a Glow Lab look. Use Copy settings in the Glow Lab first."]
+    look = data.get("softlyGlow") if isinstance(data, dict) else None
+    if not isinstance(look, dict):
+        return ["That isn't a Glow Lab look. Use Copy settings in the Glow Lab first."]
+    overrides = clean_glow_look(look)
+    if not overrides:
+        return ["That Glow Lab look had no settings Softly can use."]
+    g = glow_settings()
+    name = look.get("look")
+    g["look"] = name if isinstance(name, str) and GLOW_LOOK_RE.match(name) and name != "custom" else g.get("look", "milk")
+    g["overrides"] = overrides
+    save_glow(g)
+    return []
+
+
+def glow_tune(key, value):
+    """One tweak on top of the current look, checked like a Glow Lab import."""
+    raw = value
+    if key in GLOW_NUMBERS:
+        try:
+            raw = float(value)
+        except ValueError:
+            return ["Not a number for " + key + ": " + value]
+    cleaned = clean_glow_look({key: raw})
+    if key not in cleaned:
+        return ["Can't set glow " + key + " to " + value]
+    g = glow_settings()
+    overrides = g.get("overrides") if isinstance(g.get("overrides"), dict) else {}
+    overrides[key] = cleaned[key]
+    g["overrides"] = overrides
+    save_glow(g)
+    return []
+
+
+def glow_state():
+    g = glow_settings()
+    look = g.get("look")
+    overrides = clean_glow_look(g.get("overrides"))
+    return {"enabled": g.get("enabled", True) is not False,
+            "look": look if isinstance(look, str) and GLOW_LOOK_RE.match(look) else "milk",
+            "custom": bool(overrides),
+            "overrides": overrides}
 
 
 def run(cmd, timeout=10):
@@ -863,6 +979,8 @@ def state(errors=None):
         "sounds": settings.get("sounds", True) is not False,
         "tapToStart": settings.get("tapToStart", True) is not False,
         "submitWord": settings.get("submitWord") is True,
+        "pill": settings.get("pill", True) is not False,
+        "panelWide": settings.get("panelWide") is True,
         "pillTheme": settings.get("pillTheme") if isinstance(settings.get("pillTheme"), str) else "omarchy",
         "vocabulary": current_words(),
         "service": active or "unknown",
@@ -880,6 +998,7 @@ def state(errors=None):
         "setup": setup_state(),
         "dictationMode": dictation_mode(),
         "omarchyDictation": omarchy_dictation_info(),
+        "glow": glow_state(),
     }
 
 
@@ -893,6 +1012,14 @@ def main(argv):
     elif cmd == "set" and len(argv) == 4 and argv[2] == "tap":
         settings = read_settings()
         settings["tapToStart"] = argv[3].lower() in ("1", "true", "yes", "on")
+        write_settings(settings)
+    elif cmd == "set" and len(argv) == 4 and argv[2] == "wide":
+        settings = read_settings()
+        settings["panelWide"] = argv[3].lower() in ("1", "true", "yes", "on")
+        write_settings(settings)
+    elif cmd == "set" and len(argv) == 4 and argv[2] == "pill":
+        settings = read_settings()
+        settings["pill"] = argv[3].lower() in ("1", "true", "yes", "on")
         write_settings(settings)
     elif cmd == "set" and len(argv) == 4 and argv[2] == "submit":
         settings = read_settings()
@@ -949,6 +1076,22 @@ def main(argv):
         errors = set_mode(argv[2], argv[3] if len(argv) == 4 else "")
     elif cmd == "teardown":
         errors = teardown()
+    elif cmd == "glow" and len(argv) == 3 and argv[2] in ("on", "off"):
+        g = glow_settings()
+        g["enabled"] = argv[2] == "on"
+        save_glow(g)
+    elif cmd == "glow" and len(argv) == 4 and argv[2] == "look":
+        if GLOW_LOOK_RE.match(argv[3]):
+            g = glow_settings()
+            g["look"] = argv[3]
+            g.pop("overrides", None)
+            save_glow(g)
+        else:
+            errors = ["Unknown glow look: " + argv[3]]
+    elif cmd == "glow" and len(argv) == 5 and argv[2] == "set":
+        errors = glow_tune(argv[3], argv[4])
+    elif cmd == "glow" and len(argv) == 3 and argv[2] == "import":
+        errors = glow_import(sys.stdin.read(1 << 16))
     elif cmd != "state":
         errors = ["Unknown command: " + " ".join(argv[1:])]
     print(json.dumps(state(errors)))

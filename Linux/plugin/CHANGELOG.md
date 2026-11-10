@@ -1,5 +1,55 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: long dictations no longer pick up phantom sentences such as "Thanks
+  for watching!" or repeated words. Voxtype's transcribe-while-you-talk
+  (on since 0.3.0) decoded each ~15 s piece alone and invented text for quiet
+  ones; Softly now has Voxtype transcribe the recording in one pass. Set up
+  again to apply it.
+
+- Faster, smoother start, following Emil Kowalski's interface-motion rules
+  (github.com/emilkowalski/skills). The dictation key now reaches Softly as a
+  Hyprland global shortcut (`softly:press`/`release`/`cancel`) instead of
+  running omarchy-shell per keypress; the glow, pill and start sound begin on
+  the press itself; entrances use one strong ease-out (cubic-bezier 0.23, 1,
+  0.32, 1) that is fully in by ~90 ms; a short "listening" bloom rises from the
+  edge before any voice; the voice level moves on damped springs; exits are
+  shorter than entrances. Measured: key to glow fully on in ~100 ms (was
+  ~600 ms). Both layers stay mapped between dictations. Set up again (or let
+  the panel's Apply rewrite softly.lua) to get the new key binds.
+- Esc cancels only while a dictation is under way, now also with the pill off
+  (it follows a tiny `softly-session` layer instead of the pill's).
+- Much lighter settings panel: the glow shader no longer branches on plain
+  uniforms, which made radeonsi rebuild specialised shaders every frame
+  (about 1.6 CPU cores while the panel was open, now about 0.2).
+
+- New settings panel, "Stage": a live preview of your glow on top, then five
+  tabs (Glow, Pill, Voice, Words, Recent). The Glow tab is a gallery where
+  every look plays live. Press E, or Expand, for a wide window with a tuning
+  sidebar (strength, reach, colour, texture, which edges glow) and a large
+  gallery with search and categories; Compact (or E) brings the card back.
+  Arrows browse the looks, Enter keeps one, 1–5 jump between tabs. Look names
+  are set in Instrument Serif (bundled, SIL OFL; see THIRD_PARTY_NOTICES.md).
+
+- New: the pill is optional (Key, language & pill › Show pill); with it off,
+  the recording glow and sounds alone show that Softly is listening.
+- New: recording glow. While you dictate, light rises inside the focused
+  window (or every window on that screen) and swells with your voice. 51
+  looks: haze, textures, ASCII and symbol type, ASCII FX (adapted from
+  ascii-diorama, MIT; see THIRD_PARTY_NOTICES.md), patterns and shapes, and
+  particles. Pick one under Key, language & pill › Glow look, paste one from
+  the Glow Lab, or switch the glow off. It also follows Superwhisper when
+  Omarchy's dictation keys run it (`bin/softly-glow-watch`; level only, no
+  audio kept). The shader is `glow/glow.frag`; rebuild `glow.frag.qsb` with
+  `glow/build-shader.sh` after editing it.
+
+- Setup explains when Voxtype's own overlay still needs disabling, so it
+  does not appear alongside Softly's pill. Disabling it is already part of
+  Set up Softly.
+- Report a failed Voxtype restart during setup instead of silently
+  continuing with settings the running daemon may not have loaded.
+
 ## 0.5.1
 
 - Setup and removal keep `hyprland.lua`'s own permissions when they edit it

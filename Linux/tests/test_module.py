@@ -6,6 +6,7 @@ import importlib.util
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,8 +15,8 @@ spec = importlib.util.spec_from_loader("softly_control", loader)
 control = importlib.util.module_from_spec(spec)
 loader.exec_module(control)
 
-PRESS = 'o.bind("Alt_R", "Softly: tap or hold to dictate", "omarchy-shell io.github.denonmaryland.softly press")'
-RELEASE = 'o.bind("ALT + Alt_R", "Softly: release", "omarchy-shell io.github.denonmaryland.softly release", { release = true })'
+PRESS = 'o.bind("Alt_R", "Softly: tap or hold to dictate", hl.dsp.global("softly:press"))'
+RELEASE = 'o.bind("ALT + Alt_R", "Softly: release", hl.dsp.global("softly:release"), { release = true })'
 
 
 def code(text):
@@ -63,6 +64,39 @@ class KeyTests(unittest.TestCase):
     def test_key_identity_ignores_order_case_and_control_spelling(self):
         self.assertEqual(control.key_id("control + super + x"), control.key_id("SUPER + CTRL + X"))
         self.assertNotEqual(control.key_id("SUPER + X"), control.key_id("SUPER + CTRL + X"))
+
+
+class SetupTests(unittest.TestCase):
+    def test_overlay_drift_is_reported_separately(self):
+        for overlay, expected in (("true", False), ("false", True)):
+            with self.subTest(overlay=overlay), \
+                    patch.object(control.shutil, "which", return_value="/usr/bin/voxtype"), \
+                    patch.object(control, "voxtype_get", side_effect=lambda k: overlay if k == "osd.enabled" else control.VOXTYPE_KEYS[k]), \
+                    patch.object(control, "read_text", return_value=""), \
+                    patch.object(control.os.path, "exists", return_value=False):
+                state = control.setup_state()
+                self.assertEqual(state["overlayOff"], expected)
+                self.assertEqual(state["voxtype"], expected)
+
+    def test_failed_restart_reports_error_before_binding_key(self):
+        def run(args, **kwargs):
+            if args[:3] == ["systemctl", "--user", "restart"]:
+                return (1, "", "service restart failed")
+            return (0, "", "")
+
+        with patch.object(control.shutil, "which", return_value="/usr/bin/voxtype"), \
+                patch.object(control.shutil, "copyfile"), \
+                patch.object(control.os, "makedirs"), \
+                patch.object(control.os, "chmod"), \
+                patch.object(control, "backup"), \
+                patch.object(control, "run", side_effect=run) as commands, \
+                patch.object(control, "atomic_write") as write:
+            errors = control.setup("F9")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("restart failed", errors[0])
+        self.assertIn("Apply setup again", errors[0])
+        write.assert_not_called()
+        self.assertNotIn(unittest.mock.call(["hyprctl", "reload"]), commands.call_args_list)
 
 
 if __name__ == "__main__":

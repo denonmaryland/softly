@@ -3,7 +3,10 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 import "Themes.js" as Themes
+import "glow/Looks.js" as Looks
+import "glow"
 
 // Softly settings: the Linux counterpart of the Mac app's window,
 // in Omarchy's own idiom (a bar icon and a popover). Sounds and fixes live
@@ -19,8 +22,8 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  readonly property color fg: bar ? bar.foreground : Color.foreground
-  readonly property color accent: Color.accent
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color accent: Commons.Color.accent
   readonly property string family: bar ? bar.fontFamily : Style.font.family
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^(file|qs):\/\//, "")).replace(/\/$/, "")
   readonly property string helper: pluginDir + "/helpers/control.py"
@@ -29,10 +32,83 @@ Panel {
   property bool sounds: true
   property string pillTheme: "omarchy"
   property bool tapToStart: true
+  property bool pill: true
   property bool submitWord: false
   // The pill follows Omarchy by default; the fixed styles are for the Mac and
   // Windows apps mostly, so the grid stays folded away until asked for.
   property bool stylesOpen: false
+  // Recording glow (glow/Looks.js), stored in softly.json "glow".
+  property bool glowEnabled: true
+  property string glowLook: "milk"
+  property bool glowCustom: false
+  property var glowOverrides: ({})
+  readonly property var glowResolved: Looks.resolve({ look: glowLook, overrides: glowOverrides })
+  readonly property string glowName: Looks.LOOKS[glowLook] ? Looks.LOOKS[glowLook].name : "Milk"
+
+  // ---------- Stage layout: a compact card by the bar, or a wide window (E) ----------
+  property bool expanded: false
+  property bool expandedRead: false
+  readonly property real sidebarWidth: Style.space(352)
+  readonly property var tabs: [{ id: "glow", label: "Glow" }, { id: "pill", label: "Pill" }, { id: "voice", label: "Voice" },
+                               { id: "words", label: "Words" }, { id: "recent", label: "Recent" }]
+  function toggleExpanded() {
+    expanded = !expanded
+    send(["set", "wide", expanded ? "true" : "false"])
+  }
+  FontLoader { id: serifFont; source: Qt.resolvedUrl("fonts/InstrumentSerif-Regular.ttf") }
+  readonly property string serif: serifFont.status === FontLoader.Ready ? serifFont.name : "Noto Serif"
+  readonly property string statusShort: !loaded ? "CHECKING"
+    : setup && !setup.complete ? "NOT SET UP"
+    : daemon === "recording" || daemon === "streaming" ? "LISTENING"
+    : daemon === "transcribing" ? "WRITING"
+    : omarchyMode && omarchyBackendName && omarchyBackendName !== "Voxtype" ? "READY · " + omarchyBackendName.toUpperCase()
+    : service !== "active" ? "VOXTYPE OFF"
+    : "READY · " + (omarchyMode ? "OMARCHY KEYS" : hotkeyLabel.toUpperCase())
+
+  // The gallery: a category filter, a search, and a keyboard focus.
+  property string galleryCat: "all"
+  property string galleryQuery: ""
+  property int galleryFocus: -1
+  readonly property var galleryIds: Looks.ORDER.filter(id => (galleryCat === "all" || Looks.LOOKS[id].cat === galleryCat)
+    && (!galleryQuery || Looks.LOOKS[id].name.toLowerCase().indexOf(galleryQuery.toLowerCase()) >= 0))
+  function catCount(cat) { return cat === "all" ? Looks.ORDER.length : Looks.ORDER.filter(id => Looks.LOOKS[id].cat === cat).length }
+  function catName(cat) { const c = Looks.CATEGORIES.find(x => x.id === cat); return c ? c.name : "" }
+
+  // Previews breathe with a pretend voice while the panel is open.
+  property real demoTime: 0
+  property real demoLevel: 0.5
+  FrameAnimation {
+    running: root.opened
+    onTriggered: {
+      const dt = Math.min(0.05, frameTime)
+      root.demoTime += dt
+      const t = root.demoTime
+      const speaking = (t % 5.6) < 4.2
+      const syl = 0.5 + 0.5 * Math.sin(t * 11 + Math.sin(t * 2.3) * 2)
+      const word = 0.5 + 0.5 * Math.sin(t * 3.7 + 1.3)
+      const target = speaking ? Math.min(1, 0.4 + 0.55 * syl * word) : 0.22
+      root.demoLevel += (target - root.demoLevel) * (1 - Math.exp(-dt * (target > root.demoLevel ? 7 : 2.2)))
+      heroSurface.advance(dt)
+    }
+  }
+
+  // Tuning writes overrides on top of the chosen look; Reset drops them.
+  function tuneGlow(key, value) {
+    const o = Object.assign({}, glowOverrides); o[key] = value; glowOverrides = o
+    glowCustom = true
+    message = ""
+    send(["glow", "set", key, String(value)])
+  }
+  function tuneColours(pair) {
+    const o = Object.assign({}, glowOverrides); o.colA = pair.a; o.colB = pair.b; o.pColor = pair.a; glowOverrides = o
+    glowCustom = true
+    send(["glow", "set", "colA", pair.a]); send(["glow", "set", "colB", pair.b]); send(["glow", "set", "pColor", pair.a])
+  }
+  function resetTune() { glowOverrides = ({}); glowCustom = false; send(["glow", "look", glowLook]) }
+  readonly property var colourPairs: [
+    { a: "#eef4ff", b: "#6f9bff" }, { a: "#fff1c9", b: "#c8891e" }, { a: "#ffe3ec", b: "#ff3d7f" },
+    { a: "#b8ffe2", b: "#7a5cff" }, { a: "#ffd9a8", b: "#ff4d2e" }, { a: "#d4ffbf", b: "#1fd46b" }
+  ]
   readonly property string pillThemeName: Themes.named(pillTheme).name
   property var vocabulary: []
   property string service: "unknown"
@@ -45,16 +121,17 @@ Panel {
   property string language: "en"
   property var languages: []       // [{code, name}]
   property bool langsOpen: false
-  // "main" (status, model, switches, recent), "words" or "settings"
-  property string page: "main"
-  // The settings page is short enough to show its key and language choices unfolded.
-  onPageChanged: if (page === "settings") { keysOpen = true; langsOpen = true }
+  // The tab: glow, pill, voice (model, keys, language, switches), words or recent.
+  property string page: "glow"
+  // The voice tab is short enough to show its key and language choices unfolded.
+  onPageChanged: if (page === "voice") { keysOpen = true; langsOpen = true }
   readonly property string languageName: (languages.find(l => l.code === language) || { name: language }).name
   property string heardDraft: ""
   property string typedDraft: ""
   property var recent: []       // [{text, at}], newest first
   property string version: ""
-  property var setup: null      // {paste, voxtype, hypr, complete, hotkey, voxtypeInstalled}
+  property var setup: null      // {paste, voxtype, hypr, complete, hotkey, voxtypeInstalled, overlayOff}
+  property bool setupRetry: false
   readonly property string hotkey: String(setting("hotkey", "F9") || "F9")
   // Hyprland key names read badly in sentences; name the common modifiers.
   readonly property string hotkeyLabel: ({ "Alt_R": "Right Alt", "Alt_L": "Left Alt", "Super_R": "Right Super", "Control_R": "Right Ctrl", "Shift_R": "Right Shift" })[hotkey] || hotkey
@@ -106,6 +183,7 @@ Panel {
       pillTheme = s.pillTheme || "omarchy"
       tapToStart = s.tapToStart !== false
       submitWord = s.submitWord === true
+      pill = s.pill !== false
       vocabulary = s.vocabulary || []
       service = s.service || "unknown"
       daemon = s.daemon || "unknown"
@@ -119,8 +197,12 @@ Panel {
       recent = s.recent || []
       version = s.version || ""
       setup = s.setup || null
+      if (message.indexOf("Setting up") === 0)
+        setupRetry = !!(s.errors && s.errors.length) || !(setup && setup.complete)
       dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
       omarchyDictation = s.omarchyDictation || null
+      if (s.glow) { glowEnabled = s.glow.enabled !== false; glowLook = s.glow.look || "milk"; glowCustom = s.glow.custom === true; const o = s.glow.overrides || ({}); if (JSON.stringify(o) !== JSON.stringify(glowOverrides)) glowOverrides = o }
+      if (!expandedRead) { expandedRead = true; expanded = s.panelWide === true; if (setup && !setup.complete) page = "recent" }
       if (s.update) { update = s.update; checkingUpdate = false }
       if (s.errors && s.errors.length) message = s.errors.join("\n")
       else if (message.indexOf("Saving") === 0) message = "Saved · Voxtype restarted"
@@ -148,6 +230,12 @@ Panel {
     message = ""
     send(["set", "tap", on ? "true" : "false"])
   }
+  function setPill(on) {
+    pill = on
+    message = ""
+    send(["set", "pill", on ? "true" : "false"])
+    previewDelay.restart()
+  }
   function setSubmit(on) {
     submitWord = on
     message = ""
@@ -160,6 +248,28 @@ Panel {
     send(["set", "theme", id])
     // Service.qml picks the file up live; show it on screen straight away.
     previewDelay.restart()
+  }
+  function setGlow(on) {
+    glowEnabled = on
+    message = ""
+    send(["glow", on ? "on" : "off"])
+    if (on) previewDelay.restart()
+  }
+  function setGlowLook(id) {
+    if (id === glowLook && !glowCustom) { previewDelay.restart(); return }
+    glowLook = id
+    glowCustom = false
+    glowOverrides = ({})
+    message = ""
+    send(["glow", "look", id])
+    previewDelay.restart()
+  }
+  // The Glow Lab's Copy settings puts the look on the clipboard as JSON;
+  // control.py checks every value before saving it.
+  function pasteGlow() {
+    if (pasteProc.running) return
+    message = ""
+    pasteProc.running = true
   }
   function setHotkey(id) {
     if (id === hotkey) return
@@ -254,7 +364,7 @@ Panel {
   Component.onCompleted: refresh()
   onOpenedChanged: {
     if (opened) { message = ""; refresh(); poll.restart() }
-    else { poll.stop(); stylesOpen = false; keysOpen = false; langsOpen = false; page = "main"; keyboard.forceActiveFocus() }
+    else { poll.stop(); stylesOpen = false; keysOpen = false; langsOpen = false; galleryFocus = -1; keyboard.forceActiveFocus() }
   }
 
   // Daemon state changes outside this panel; keep the status line honest while it is open.
@@ -265,8 +375,9 @@ Panel {
     function open(): void { root.open() }
     function close(): void { root.close() }
     function toggle(): void { root.toggle() }
-    // Opens on a page: main, words or settings.
-    function show(name: string): void { root.page = name; root.open() }
+    // Opens on a tab: glow, pill, voice, words or recent (main and settings still work).
+    function show(name: string): void { root.page = ({ main: "glow", settings: "voice" })[name] || name; root.open() }
+    function expand(on: bool): void { if (root.expanded !== on) root.toggleExpanded() }
     function state(): string {
       return JSON.stringify({loaded: root.loaded, hotkey: root.hotkey, keysOpen: root.keysOpen, sounds: root.sounds, tapToStart: root.tapToStart, pillTheme: root.pillTheme, vocabulary: root.vocabulary,
                              service: root.service, daemon: root.daemon, model: root.model, message: root.message})
@@ -286,6 +397,11 @@ Panel {
     command: ["/usr/bin/python", root.helper, "state"]
     stdout: StdioCollector { onStreamFinished: root.receive(text) }
     onExited: Qt.callLater(root.drain)
+  }
+  Process {
+    id: pasteProc
+    command: ["sh", "-c", "wl-paste --no-newline 2>/dev/null | head -c 65536 | /usr/bin/python \"$1\" glow import", "sh", root.helper]
+    stdout: StdioCollector { onStreamFinished: { root.receive(text); if (!root.message) { root.message = "Glow look pasted"; root.previewDelay.restart() } } }
   }
   Process {
     id: writeProc
@@ -312,7 +428,7 @@ Panel {
   property bool useGlassHost: false
   readonly property var popup: hostLoader.item
   readonly property Item keyboardItem: keyboard
-  readonly property real contentImplicitHeight: content.implicitHeight
+  readonly property real contentImplicitHeight: side.implicitHeight + Style.space(12) + (page === "glow" ? galleryCol.implicitHeight : content.implicitHeight)
   FileView {
     path: root.pluginDir + "/../denon.bar/panels/PopupPanel.qml"
     printErrors: false
@@ -322,26 +438,502 @@ Panel {
   onHostChosenChanged: hostLoader.setSource(useGlassHost ? "hosts/GlassHost.qml" : "hosts/StockHost.qml",
                                             { softly: root, anchorItem: button, bar: root.bar })
   Loader { id: hostLoader }
-  Item { id: parking; visible: false; width: Style.space(340); height: Style.space(700) }
+  Item { id: parking; visible: false; width: Style.space(420); height: Style.space(700) }
 
     PanelKeyCatcher {
       id: keyboard
       parent: root.popup ? root.popup.slot : parking
       anchors.fill: parent
-      blocked: wordField.activeFocus || heardField.activeFocus || typedField.activeFocus
-      onCloseRequested: if (root.page !== "main") root.page = "main"; else root.close()
+      blocked: wordField.activeFocus || heardField.activeFocus || typedField.activeFocus || searchField.activeFocus
+      onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
+        if (root.page === "glow") {
+          const n = root.galleryIds.length
+          if (!n) return
+          const from = root.galleryFocus < 0 ? Math.max(0, root.galleryIds.indexOf(root.glowLook)) : root.galleryFocus
+          root.galleryFocus = Math.max(0, Math.min(n - 1, from + dx + dy * grid.cols))
+          grid.positionViewAtIndex(root.galleryFocus, GridView.Contain)
+          return
+        }
         if (dy) root.cursor = Math.max(0, Math.min(root.rowCount - 1, root.cursor + dy))
         else if (dx && root.cursor === 3 && root.stylesOpen) root.stepTheme(dx)
         else if (dx && root.cursor === 2 && root.keysOpen && !root.omarchyMode) root.stepHotkey(dx)
       }
-      onActivateRequested: root.activate()
+      onActivateRequested: {
+        if (root.page === "glow") { if (root.galleryFocus >= 0 && root.galleryIds[root.galleryFocus]) root.setGlowLook(root.galleryIds[root.galleryFocus]) }
+        else root.activate()
+      }
+      onTextKey: function(text, modifiers) {
+        if (text === "e" || text === "E") root.toggleExpanded()
+        else if (text === "/" && root.page === "glow" && root.expanded) searchField.forceActiveFocus()
+        else if (text >= "1" && text <= "5") root.page = root.tabs[Number(text) - 1].id
+        else if (text === "p" || text === "P") root.preview()
+      }
+
+      // ---------- Stage: hero + tabs (+ tuning in the wide window) ----------
+      Column {
+        id: side
+        x: 0; y: 0
+        width: root.expanded ? root.sidebarWidth : parent.width
+        spacing: Style.space(12)
+
+        // The current look, drawn live by the same shader as the real glow.
+        Item {
+          id: hero
+          width: parent.width
+          height: Style.space(root.expanded ? 196 : 188)
+          GlowSurface {
+            id: heroSurface
+            anchors.fill: parent
+            look: root.glowResolved
+            time: root.demoTime
+            level: root.demoLevel
+            radius: Style.space(14)
+            cellScale: 0.75
+            particles: root.glowEnabled
+            opacity: root.glowEnabled ? 1 : 0.3
+          }
+          Rectangle {
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: parent.height * 0.55; radius: Style.space(14)
+            gradient: Gradient {
+              GradientStop { position: 0; color: "transparent" }
+              GradientStop { position: 1; color: Qt.rgba(0.04, 0.06, 0.09, 0.6) }
+            }
+          }
+          Rectangle { anchors.fill: parent; radius: Style.space(14); color: "transparent"; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.1) }
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            enabled: root.service === "active" && root.daemon === "idle"
+            onClicked: root.preview()
+          }
+          Rectangle {
+            x: Style.space(12); y: Style.space(12)
+            height: Style.space(24); width: statusRow.implicitWidth + Style.space(18); radius: height / 2
+            color: Qt.rgba(0.04, 0.06, 0.09, 0.62)
+            Row {
+              id: statusRow
+              anchors.centerIn: parent
+              spacing: Style.space(7)
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(7); height: width; radius: width / 2
+                color: root.statusShort === "LISTENING" ? "#ffb45c" : root.statusShort.indexOf("READY") === 0 ? "#7bd88f" : "#8c98ae"
+              }
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.statusShort
+                color: "#e8edf5"
+                font.family: root.family; font.pixelSize: Style.font.caption - 1; font.weight: Font.DemiBold; font.letterSpacing: 0.8
+              }
+            }
+          }
+          Rectangle {
+            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Style.space(12)
+            height: Style.space(24); width: expandRow.implicitWidth + Style.space(18); radius: height / 2
+            color: Qt.rgba(0.04, 0.06, 0.09, expandMouse.containsMouse ? 0.8 : 0.62)
+            Row {
+              id: expandRow
+              anchors.centerIn: parent
+              spacing: Style.space(6)
+              Text { anchors.verticalCenter: parent.verticalCenter; text: root.expanded ? "󰊔" : "󰊓"; color: "#e8edf5"; font.family: root.family; font.pixelSize: Style.font.caption }
+              Text { anchors.verticalCenter: parent.verticalCenter; text: root.expanded ? "Compact" : "Expand"; color: "#e8edf5"; font.family: root.family; font.pixelSize: Style.font.caption }
+            }
+            MouseArea { id: expandMouse; anchors.fill: parent; anchors.margins: -Style.space(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleExpanded() }
+          }
+          Column {
+            anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: Style.space(14)
+            spacing: Style.space(1)
+            Text {
+              text: root.glowEnabled ? "RECORDING GLOW" : "RECORDING GLOW · OFF"
+              color: Qt.rgba(0.91, 0.93, 0.96, 0.75)
+              font.family: root.family; font.pixelSize: Style.font.caption - 1; font.weight: Font.DemiBold; font.letterSpacing: 1.4
+            }
+            Row {
+              spacing: Style.space(10)
+              Text {
+                text: root.glowName
+                color: "#f4f7fb"
+                font.family: root.serif; font.pixelSize: Style.space(root.expanded ? 46 : 42)
+              }
+              Text {
+                visible: root.glowCustom
+                y: parent.height - height - Style.space(9)
+                text: "tuned"
+                color: Qt.rgba(0.91, 0.93, 0.96, 0.7)
+                font.family: root.family; font.pixelSize: Style.font.caption; font.italic: true
+              }
+            }
+          }
+        }
+
+        // Five tabs; 1–5 jump straight to one.
+        Rectangle {
+          width: parent.width
+          height: Style.space(38)
+          radius: Style.space(11)
+          color: root.alphaOf(root.fg, 0.05)
+          border.width: 1; border.color: root.alphaOf(root.fg, 0.09)
+          Row {
+            anchors.fill: parent; anchors.margins: Style.space(3)
+            spacing: Style.space(2)
+            Repeater {
+              model: root.tabs
+              delegate: Rectangle {
+                id: tabItem
+                required property var modelData
+                readonly property bool on: root.page === modelData.id
+                width: (parent.width - 4 * Style.space(2)) / 5
+                height: parent.height
+                radius: Style.space(8)
+                color: on ? root.alphaOf(root.fg, 0.13) : (tabMouse.containsMouse ? root.alphaOf(root.fg, 0.06) : "transparent")
+                Text {
+                  anchors.centerIn: parent
+                  text: tabItem.modelData.label
+                  color: root.fg
+                  opacity: tabItem.on ? 1 : 0.62
+                  font.family: root.family; font.pixelSize: Style.font.caption + 1
+                  font.weight: tabItem.on ? Font.DemiBold : Font.Normal
+                }
+                MouseArea { id: tabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.page = tabItem.modelData.id }
+              }
+            }
+          }
+        }
+
+        // Tune this look (wide window, Glow tab): overrides on top of the look.
+        Column {
+          visible: root.expanded && root.page === "glow"
+          width: parent.width
+          spacing: Style.space(10)
+          topPadding: Style.space(2)
+          Item {
+            width: parent.width; height: tuneHead.implicitHeight
+            Text { id: tuneHead; text: "TUNE THIS LOOK"; color: root.fg; opacity: 0.55; font.family: root.family; font.pixelSize: Style.font.caption - 1; font.weight: Font.DemiBold; font.letterSpacing: 1.2 }
+            Text {
+              anchors.right: parent.right
+              visible: root.glowCustom
+              text: "Reset"
+              color: root.accent
+              font.family: root.family; font.pixelSize: Style.font.caption
+              MouseArea { anchors.fill: parent; anchors.margins: -Style.space(4); cursorShape: Qt.PointingHandCursor; onClicked: root.resetTune() }
+            }
+          }
+          TuneSlider { width: parent.width; label: "Strength"; key: "strength"; value: root.glowResolved.strength; maximum: 1.6 }
+          TuneSlider {
+            width: parent.width; label: "Reach"; key: "reach"; value: root.glowResolved.reach; maximum: 1
+            valueText: value < 0.12 ? "Edge" : value > 0.88 ? "Whole window" : value.toFixed(2)
+          }
+          Row {
+            spacing: Style.space(8)
+            Text { width: Style.space(66); anchors.verticalCenter: parent.verticalCenter; text: "Colour"; color: root.fg; font.family: root.family; font.pixelSize: Style.font.body }
+            Repeater {
+              model: root.colourPairs
+              delegate: Rectangle {
+                id: swatchDot
+                required property var modelData
+                readonly property bool on: String(root.glowResolved.colA).toLowerCase() === modelData.a
+                width: Style.space(24); height: width; radius: width / 2
+                gradient: Gradient {
+                  GradientStop { position: 0; color: swatchDot.modelData.a }
+                  GradientStop { position: 1; color: swatchDot.modelData.b }
+                }
+                border.width: on ? 2 : 0
+                border.color: root.fg
+                MouseArea { anchors.fill: parent; anchors.margins: -Style.space(2); cursorShape: Qt.PointingHandCursor; onClicked: root.tuneColours(swatchDot.modelData) }
+              }
+            }
+          }
+          Row {
+            spacing: Style.space(6)
+            Text { width: Style.space(66); anchors.verticalCenter: parent.verticalCenter; text: "Texture"; color: root.fg; font.family: root.family; font.pixelSize: Style.font.body }
+            Repeater {
+              model: [{ id: "smooth", label: "Smooth" }, { id: "grain", label: "Grain" }, { id: "dither", label: "Dither" }, { id: "ascii", label: "@ascii" }]
+              delegate: ChoiceChip {
+                required property var modelData
+                label: modelData.label
+                on: root.glowResolved.tex === modelData.id
+                onPicked: root.tuneGlow("tex", modelData.id)
+              }
+            }
+          }
+          Text { text: "Glows from"; color: root.fg; font.family: root.family; font.pixelSize: Style.font.body }
+          Row {
+            width: parent.width
+            spacing: Style.space(8)
+            Repeater {
+              model: [{ id: "bottom", label: "Bottom" }, { id: "sides", label: "Sides" }, { id: "all", label: "All edges" }]
+              delegate: Rectangle {
+                id: edgeTile
+                required property var modelData
+                required property int index
+                readonly property bool on: root.glowResolved.edges === modelData.id
+                width: (parent.width - 2 * Style.space(8)) / 3
+                height: Style.space(58)
+                radius: Style.space(10)
+                color: on ? root.alphaOf(root.fg, 0.1) : "transparent"
+                border.width: 1
+                border.color: on ? root.accent : root.alphaOf(root.fg, 0.14)
+                Column {
+                  anchors.centerIn: parent
+                  spacing: Style.space(6)
+                  Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Style.space(44); height: Style.space(28); radius: Style.space(5)
+                    color: "transparent"
+                    border.width: 1.5; border.color: root.alphaOf(root.fg, 0.55)
+                    clip: true
+                    Rectangle {
+                      visible: edgeTile.index === 0
+                      anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 2
+                      height: parent.height * 0.55; radius: Style.space(3)
+                      gradient: Gradient { GradientStop { position: 0; color: "transparent" } GradientStop { position: 1; color: root.alphaOf(root.accent, 0.95) } }
+                    }
+                    Rectangle {
+                      visible: edgeTile.index === 1
+                      anchors.fill: parent; anchors.margins: 2; radius: Style.space(3)
+                      gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: root.alphaOf(root.accent, 0.8) } GradientStop { position: 0.35; color: "transparent" } GradientStop { position: 0.65; color: "transparent" } GradientStop { position: 1; color: root.alphaOf(root.accent, 0.8) } }
+                    }
+                    Rectangle {
+                      visible: edgeTile.index === 2
+                      anchors.fill: parent; anchors.margins: 2; radius: Style.space(3)
+                      color: "transparent"; border.width: Style.space(4); border.color: root.alphaOf(root.accent, 0.7)
+                    }
+                  }
+                  Text { anchors.horizontalCenter: parent.horizontalCenter; text: edgeTile.modelData.label; color: root.fg; opacity: edgeTile.on ? 1 : 0.65; font.family: root.family; font.pixelSize: Style.font.caption }
+                }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.tuneGlow("edges", edgeTile.modelData.id) }
+              }
+            }
+          }
+        }
+      }
+
+      // Wide window: the main switches sit at the foot of the sidebar.
+      Column {
+        visible: root.expanded
+        x: 0
+        width: root.sidebarWidth
+        anchors.bottom: parent.bottom
+        spacing: Style.space(7)
+        Rectangle { width: parent.width; height: 1; color: root.alphaOf(root.fg, 0.1) }
+        QuickToggles { width: parent.width }
+      }
+
+      // ---------- Glow tab: every look, live ----------
+      Item {
+        id: gallery
+        visible: root.page === "glow"
+        x: root.expanded ? root.sidebarWidth + Style.space(24) : 0
+        y: root.expanded ? 0 : side.height + Style.space(12)
+        width: parent.width - x
+        height: parent.height - y
+
+        Column {
+          id: galleryCol
+          width: parent.width
+          spacing: Style.space(12)
+
+          Item {
+            visible: root.expanded
+            width: parent.width
+            height: Style.space(52)
+            Column {
+              anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+              spacing: Style.space(2)
+              Text { text: "Looks"; color: root.fg; font.family: root.family; font.pixelSize: Style.space(28); font.weight: Font.Bold; font.letterSpacing: -0.4 }
+              Text { text: Looks.ORDER.length + " glows · click one to keep it and see it on your desktop"; color: root.fg; opacity: 0.55; font.family: root.family; font.pixelSize: Style.font.caption }
+            }
+            Rectangle {
+              anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+              width: Style.space(260); height: Style.space(36); radius: Style.space(10)
+              color: root.alphaOf(root.fg, 0.05)
+              border.width: 1; border.color: searchField.activeFocus ? root.accent : root.alphaOf(root.fg, 0.12)
+              Text { x: Style.space(12); anchors.verticalCenter: parent.verticalCenter; text: "󰍉"; color: root.fg; opacity: 0.55; font.family: root.family; font.pixelSize: Style.font.body }
+              TextInput {
+                id: searchField
+                x: Style.space(34); width: parent.width - x - Style.space(10)
+                anchors.verticalCenter: parent.verticalCenter
+                color: root.fg; font.family: root.family; font.pixelSize: Style.font.body
+                clip: true
+                onTextChanged: { root.galleryQuery = text; root.galleryFocus = -1 }
+                Keys.onEscapePressed: { text = ""; keyboard.forceActiveFocus() }
+                Keys.onReturnPressed: keyboard.forceActiveFocus()
+                Text { visible: !searchField.text; text: "Search looks"; color: root.fg; opacity: 0.45; font: searchField.font }
+              }
+            }
+          }
+
+          // Categories
+          Flickable {
+            width: parent.width
+            height: Style.space(30)
+            contentWidth: chipRow.implicitWidth
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Row {
+              id: chipRow
+              spacing: Style.space(6)
+              Repeater {
+                model: [{ id: "all", name: "All" }].concat(Looks.CATEGORIES)
+                delegate: Rectangle {
+                  id: catChip
+                  required property var modelData
+                  readonly property bool on: root.galleryCat === modelData.id
+                  height: Style.space(30); radius: height / 2
+                  width: catText.implicitWidth + Style.space(24)
+                  color: on ? root.alphaOf(root.accent, 0.22) : (catMouse.containsMouse ? root.alphaOf(root.fg, 0.07) : "transparent")
+                  border.width: 1; border.color: on ? root.accent : root.alphaOf(root.fg, 0.14)
+                  Text {
+                    id: catText
+                    anchors.centerIn: parent
+                    text: (root.expanded || catChip.modelData.id === "all" ? catChip.modelData.name : catChip.modelData.name.split(" ")[0]) + "  " + root.catCount(catChip.modelData.id)
+                    color: root.fg
+                    opacity: catChip.on ? 1 : 0.75
+                    font.family: root.family; font.pixelSize: Style.font.caption
+                    font.weight: catChip.on ? Font.DemiBold : Font.Normal
+                  }
+                  MouseArea { id: catMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.galleryCat = catChip.modelData.id; root.galleryFocus = -1 } }
+                }
+              }
+            }
+          }
+
+          GridView {
+            id: grid
+            width: parent.width
+            readonly property int cols: root.expanded ? Math.max(3, Math.floor(width / Style.space(210))) : 3
+            readonly property real thumbH: Math.round((cellWidth - Style.space(12)) * 0.6)
+            cellWidth: Math.floor(width / cols)
+            cellHeight: thumbH + Style.space(36)
+            height: root.expanded
+              ? Math.max(cellHeight, gallery.height - y - wideFooter.height - galleryCol.spacing - pasteLink.height - galleryCol.spacing)
+              : Math.round(cellHeight * 2.35)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: 0
+            model: root.galleryIds
+            delegate: Item {
+              id: tile
+              required property string modelData
+              required property int index
+              readonly property var lk: Looks.LOOKS[modelData]
+              readonly property bool selected: root.glowLook === modelData
+              readonly property bool focusedKey: root.galleryFocus === index
+              width: grid.cellWidth
+              height: grid.cellHeight
+              Column {
+                x: Style.space(6)
+                width: parent.width - Style.space(12)
+                spacing: Style.space(7)
+                Item {
+                  width: parent.width
+                  height: grid.thumbH
+                  GlowSurface {
+                    id: tileSurface
+                    anchors.fill: parent
+                    look: tile.lk
+                    time: root.demoTime
+                    level: tileMouse.containsMouse ? root.demoLevel : 0.45 + 0.35 * root.demoLevel
+                    radius: Style.space(10)
+                    cellScale: Math.max(0.4, width / Style.space(620))
+                    particles: tileMouse.containsMouse
+                  }
+                  FrameAnimation { running: tileMouse.containsMouse && root.opened; onTriggered: tileSurface.advance(Math.min(0.05, frameTime)) }
+                  Rectangle {
+                    anchors.fill: parent; anchors.margins: -Style.space(3)
+                    radius: Style.space(13)
+                    color: "transparent"
+                    border.width: tile.selected ? 2 : (tileMouse.containsMouse || tile.focusedKey ? 1.5 : 0)
+                    border.color: tile.selected ? root.accent : root.alphaOf(root.fg, 0.55)
+                  }
+                  Rectangle {
+                    visible: tile.selected
+                    anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Style.space(7)
+                    width: Style.space(20); height: width; radius: width / 2
+                    color: root.accent
+                    Text { anchors.centerIn: parent; text: "󰄬"; color: "#0b1018"; font.family: root.family; font.pixelSize: Style.font.caption }
+                  }
+                }
+                Item {
+                  width: parent.width
+                  height: tileName.implicitHeight
+                  Text {
+                    id: tileName
+                    width: parent.width - tileCat.implicitWidth - Style.space(6)
+                    elide: Text.ElideRight
+                    text: tile.lk.name
+                    color: root.fg
+                    opacity: tile.selected ? 1 : 0.85
+                    font.family: root.family; font.pixelSize: Style.font.caption + 1
+                    font.weight: tile.selected ? Font.DemiBold : Font.Normal
+                  }
+                  Text {
+                    id: tileCat
+                    visible: root.expanded
+                    anchors.right: parent.right; anchors.baseline: tileName.baseline
+                    text: root.catName(tile.lk.cat).split(" ")[0]
+                    color: root.fg; opacity: 0.45
+                    font.family: root.family; font.pixelSize: Style.font.caption - 1
+                  }
+                }
+              }
+              MouseArea {
+                id: tileMouse
+                anchors.fill: parent
+                hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                enabled: root.loaded
+                onClicked: { root.galleryFocus = tile.index; root.setGlowLook(tile.modelData) }
+              }
+            }
+          }
+
+          // Compact card: the three main switches as one row.
+          QuickToggles { visible: !root.expanded; width: parent.width }
+
+          Text {
+            id: pasteLink
+            width: parent.width
+            text: root.message ? root.message : "Paste a look from the Glow Lab"
+            color: root.message ? root.fg : root.accent
+            opacity: pasteMouse.containsMouse ? 1 : 0.8
+            elide: Text.ElideRight
+            font.family: root.family; font.pixelSize: Style.font.caption
+            MouseArea { id: pasteMouse; anchors.fill: parent; anchors.margins: -Style.space(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; enabled: root.loaded; onClicked: root.pasteGlow() }
+          }
+
+          Item {
+            id: wideFooter
+            visible: root.expanded
+            width: parent.width
+            height: visible ? Style.space(28) : 0
+            Rectangle { width: parent.width; height: 1; color: root.alphaOf(root.fg, 0.1) }
+            Text {
+              anchors.left: parent.left; anchors.bottom: parent.bottom
+              text: root.loaded ? root.statusText : "Checking…"
+              color: root.fg; opacity: 0.55
+              font.family: root.family; font.pixelSize: Style.font.caption
+            }
+            Text {
+              anchors.right: parent.right; anchors.bottom: parent.bottom
+              text: "/ search   ←→ browse   ↵ keep   P preview   E compact"
+              color: root.fg; opacity: 0.45
+              font.family: "JetBrains Mono"; font.pixelSize: Style.font.caption - 1
+            }
+          }
+        }
+      }
 
       // The popover is capped at the screen's height; the rest scrolls.
       Flickable {
         id: scroller
-        anchors.fill: parent
+        visible: root.page !== "glow"
+        x: root.expanded ? root.sidebarWidth + Style.space(24) : 0
+        y: root.expanded ? 0 : side.height + Style.space(12)
+        width: parent.width - x
+        height: parent.height - y
         contentWidth: width
         contentHeight: content.implicitHeight
         clip: true
@@ -355,7 +947,7 @@ Panel {
 
         // ---------- Sub-page title, with the way back ----------
         Column {
-          visible: root.page !== "main"
+          visible: false
           width: parent.width
           spacing: Style.space(3)
           Text {
@@ -372,7 +964,7 @@ Panel {
 
         // ---------- Header: title and live status ----------
         Column {
-          visible: root.page === "main"
+          visible: false
           width: parent.width
           spacing: Style.space(3)
           Text {
@@ -404,18 +996,20 @@ Panel {
 
         // ---------- Set up: three writes, each with consent and a backup ----------
         Column {
-          visible: (root.page === "main") && (root.loaded && root.setup && (!root.setup.complete || root.setup.stale || (root.setup.hotkey && root.setup.hotkey !== root.hotkey)))
+          visible: (root.loaded && root.setup && (root.setupRetry || !root.setup.complete || root.setup.stale || (root.setup.hotkey && root.setup.hotkey !== root.hotkey)))
           width: parent.width
           spacing: Style.space(8)
           Text {
-            text: !root.setUp ? "SET UP" : root.setup.hotkey && root.setup.hotkey !== root.hotkey ? "NEW KEY" : "UPDATE"
+            text: root.setupRetry ? "RETRY SETUP" : !root.setUp ? "SET UP" : root.setup.hotkey && root.setup.hotkey !== root.hotkey ? "NEW KEY" : "UPDATE"
             color: root.fg; opacity: 0.6
             font.family: root.family; font.pixelSize: Style.font.caption; font.weight: Font.DemiBold
           }
           Text {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: root.setUp && root.setup.hotkey && root.setup.hotkey !== root.hotkey
+            text: root.setupRetry
+              ? "Setup did not finish. Apply again to retry; Voxtype restarts to load its settings."
+              : root.setUp && root.setup.hotkey && root.setup.hotkey !== root.hotkey
               ? "The dictation key in Softly's settings is " + root.hotkey + ", but Hyprland is set up for " + root.setup.hotkey + "."
               : root.setUp
               ? "Softly's Hyprland module (~/.config/hypr/softly.lua) was written by an earlier version or for the other dictation keys setting. Apply rewrites it; Voxtype restarts and Hyprland reloads."
@@ -443,6 +1037,13 @@ Panel {
             color: root.fg; opacity: 0.8
             font.family: root.family; font.pixelSize: Style.font.caption
           }
+          Text {
+            visible: !!(root.setup && root.setup.voxtypeInstalled && !root.setup.overlayOff)
+            width: parent.width; wrapMode: Text.WordWrap
+            text: "Seeing two recording indicators? Set up Softly to turn off Voxtype's overlay and use just Softly's pill."
+            color: root.fg; opacity: 0.8
+            font.family: root.family; font.pixelSize: Style.font.caption
+          }
           Button {
             text: !root.setUp ? "Set up Softly" : root.omarchyMode ? "Apply" : "Apply " + root.hotkey
             foreground: root.fg
@@ -454,12 +1055,12 @@ Panel {
           }
         }
 
-        PanelSeparator { visible: (root.page === "main") && (root.loaded && root.setup && !root.setup.complete); foreground: root.fg }
+        PanelSeparator { visible: (root.loaded && root.setup && !root.setup.complete); foreground: root.fg }
 
 
         // ---------- Speech model: three sizes of the same engine ----------
         Column {
-          visible: root.page === "main"
+          visible: root.page === "voice"
           width: parent.width
           spacing: Style.space(8)
           Column {
@@ -542,7 +1143,7 @@ Panel {
 
 
         SwitchRow {
-          visible: root.page === "main"
+          visible: root.page === "voice"
           width: parent.width
           title: "Play sounds"
           caption: "A subtle cue when recording starts and ends"
@@ -555,7 +1156,7 @@ Panel {
 
         SwitchRow {
           // Omarchy's own keys toggle (Alt + Space) and hold (Right Alt) without Softly.
-          visible: root.page === "main" && !root.omarchyMode
+          visible: root.page === "voice" && !root.omarchyMode
           width: parent.width
           title: "Tap to start and stop"
           caption: root.tapToStart ? "Tap once, talk, tap again to finish. Holding still works." : "Off: hold " + root.hotkeyLabel + " while you talk, let go to finish"
@@ -567,7 +1168,7 @@ Panel {
 
 
         SwitchRow {
-          visible: root.page === "main"
+          visible: root.page === "voice"
           width: parent.width
           title: "Say “submit” to send"
           caption: "End with “submit” and Softly presses Enter after pasting"
@@ -579,7 +1180,7 @@ Panel {
 
         // ---------- Recent dictations (runtime only; gone at logout) ----------
         Column {
-          visible: root.page === "main"
+          visible: root.page === "recent"
           width: parent.width
           spacing: Style.space(8)
           Item {
@@ -667,14 +1268,14 @@ Panel {
 
         // ---------- The two sub-pages ----------
         Column {
-          visible: root.page === "main"
+          visible: false
           width: parent.width
           LinkRow { width: parent.width; title: "Words & fixes"; detail: String(root.vocabulary.length + root.fixes.length); onClicked: root.page = "words" }
           LinkRow { width: parent.width; title: "Key, language & pill"; detail: (root.omarchyMode ? "Omarchy keys" : root.hotkeyLabel) + " · " + root.languageName; onClicked: root.page = "settings" }
         }
 
         Item {
-          visible: root.page === "main"
+          visible: root.page === "recent"
           width: parent.width
           height: Math.max(versionText.implicitHeight, updateButton.implicitHeight)
           Text {
@@ -708,7 +1309,7 @@ Panel {
 
         // ---------- Dictation keys: Softly's, or Omarchy 4.5's own ----------
         Column {
-          visible: root.page === "settings" && !!root.omarchyDictation
+          visible: root.page === "voice" && !!root.omarchyDictation
           width: parent.width
           spacing: Style.space(8)
           Column {
@@ -761,7 +1362,7 @@ Panel {
 
         // ---------- Dictation key: a short list that works on its own ----------
         Column {
-          visible: root.page === "settings" && !root.omarchyMode
+          visible: root.page === "voice" && !root.omarchyMode
           width: parent.width
           spacing: Style.space(8)
           Item {
@@ -835,7 +1436,7 @@ Panel {
 
         // ---------- Language: English, detect, or one of the common ones ----------
         Column {
-          visible: root.page === "settings"
+          visible: root.page === "voice"
           width: parent.width
           spacing: Style.space(8)
           Item {
@@ -907,9 +1508,19 @@ Panel {
         }
 
 
+        // ---------- Pill: optional; off, the glow alone shows Softly is listening ----------
+        SwitchRow {
+          visible: root.page === "pill"
+          width: parent.width
+          title: "Show pill"
+          caption: root.pill ? "The capsule with the waveform and timer, at the bottom of the screen" : "Off · the recording glow and sounds show that Softly is listening"
+          checked: root.pill
+          onToggled: root.setPill(!root.pill)
+        }
+
         // ---------- Pill style: Omarchy's theme or a fixed look ----------
         Column {
-          visible: root.page === "settings"
+          visible: root.page === "pill" && root.pill
           width: parent.width
           spacing: Style.space(8)
           Item {
@@ -955,9 +1566,9 @@ Panel {
                 id: swatch
                 required property var modelData
                 readonly property bool selected: modelData.id === root.pillTheme
-                readonly property color bg: modelData.background || Color.background
-                readonly property color ink: modelData.foreground || Color.foreground
-                readonly property color glow: modelData.accent || Color.accent
+                readonly property color bg: modelData.background || Commons.Color.background
+                readonly property color ink: modelData.foreground || Commons.Color.foreground
+                readonly property color glow: modelData.accent || Commons.Color.accent
                 readonly property bool light: bg.hslLightness > 0.5
                 width: swatches.cell
                 height: swatchColumn.implicitHeight
@@ -1041,8 +1652,8 @@ Panel {
 
         // ---------- Footer: preview and model ----------
         Button {
-          visible: root.page === "settings"
-          text: "Preview pill"
+          visible: root.page === "pill"
+          text: root.pill ? "Preview pill and glow" : "Preview glow"
           foreground: root.fg
           fontFamily: root.family
           bordered: true
@@ -1053,7 +1664,7 @@ Panel {
         }
 
         Text {
-          visible: (root.page === "settings") && (root.setUp)
+          visible: (root.page === "recent") && (root.setUp)
           text: "Remove Softly's setup from this machine"
           color: root.fg
           opacity: removeMouse.containsMouse ? 0.9 : 0.45
@@ -1287,6 +1898,80 @@ Panel {
     }
 
   // A row that opens a sub-page: title on the left, a count or summary and › on the right.
+  // Glow, pill and sounds on or off, as one row of three.
+  component QuickToggles: Row {
+    spacing: Style.space(8)
+    Repeater {
+      model: [{ id: "glow", on: root.glowEnabled, label: root.glowEnabled ? "Glow on" : "Glow off" },
+              { id: "pill", on: root.pill, label: root.pill ? "Pill on" : "Pill off" },
+              { id: "sounds", on: root.sounds, label: root.sounds ? "Sounds on" : "Sounds off" }]
+      delegate: Rectangle {
+        id: quick
+        required property var modelData
+        width: (parent.width - 2 * Style.space(8)) / 3
+        height: Style.space(36); radius: Style.space(10)
+        color: modelData.on ? root.alphaOf(root.accent, 0.16) : (quickMouse.containsMouse ? root.alphaOf(root.fg, 0.06) : "transparent")
+        border.width: modelData.on ? 0 : 1; border.color: root.alphaOf(root.fg, 0.14)
+        Row {
+          anchors.centerIn: parent
+          spacing: Style.space(8)
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(8); height: width; radius: width / 2
+            color: quick.modelData.on ? root.accent : "transparent"
+            border.width: quick.modelData.on ? 0 : 1.5; border.color: root.alphaOf(root.fg, 0.5)
+          }
+          Text { anchors.verticalCenter: parent.verticalCenter; text: quick.modelData.label; color: root.fg; opacity: quick.modelData.on ? 1 : 0.6; font.family: root.family; font.pixelSize: Style.font.caption }
+        }
+        MouseArea {
+          id: quickMouse
+          anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+          enabled: root.loaded
+          onClicked: quick.modelData.id === "glow" ? root.setGlow(!root.glowEnabled) : quick.modelData.id === "pill" ? root.setPill(!root.pill) : root.setSounds(!root.sounds)
+        }
+      }
+    }
+  }
+
+  // A labelled slider that saves one glow setting when released.
+  component TuneSlider: Column {
+    id: tune
+    property string label: ""
+    property string key: ""
+    property real value: 0
+    property real maximum: 1
+    property string valueText: value.toFixed(2)
+    spacing: Style.space(4)
+    Item {
+      width: parent.width; height: tuneLabel.implicitHeight
+      Text { id: tuneLabel; text: tune.label; color: root.fg; font.family: root.family; font.pixelSize: Style.font.body }
+      Text { anchors.right: parent.right; anchors.baseline: tuneLabel.baseline; text: tune.valueText; color: root.fg; opacity: 0.55; font.family: "JetBrains Mono"; font.pixelSize: Style.font.caption }
+    }
+    PanelSlider {
+      width: parent.width
+      bar: root.bar
+      value: tune.value
+      minimum: 0
+      maximum: tune.maximum
+      step: 0.01
+      onReleased: function(v) { root.tuneGlow(tune.key, Math.round(v * 100) / 100) }
+    }
+  }
+
+  // A small pick-one chip.
+  component ChoiceChip: Rectangle {
+    id: cc
+    property string label: ""
+    property bool on: false
+    signal picked()
+    height: Style.space(28); radius: Style.space(8)
+    width: ccText.implicitWidth + Style.space(20)
+    color: on ? root.alphaOf(root.fg, 0.13) : (ccMouse.containsMouse ? root.alphaOf(root.fg, 0.06) : "transparent")
+    border.width: on ? 0 : 1; border.color: root.alphaOf(root.fg, 0.14)
+    Text { id: ccText; anchors.centerIn: parent; text: cc.label; color: root.fg; opacity: cc.on ? 1 : 0.7; font.family: cc.label.charAt(0) === "@" ? "JetBrains Mono" : root.family; font.pixelSize: Style.font.caption }
+    MouseArea { id: ccMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; enabled: root.loaded; onClicked: cc.picked() }
+  }
+
   component LinkRow: Item {
     id: link
     property string title: ""
