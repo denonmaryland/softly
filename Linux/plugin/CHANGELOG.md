@@ -40,10 +40,20 @@
   ascii-diorama, MIT; see THIRD_PARTY_NOTICES.md), patterns and shapes, and
   particles. Pick one on the panel's Glow tab, paste one copied from the Glow
   Lab (https://denonmaryland.github.io/softly/glow-lab/), or switch the glow
-  off there. It also follows Superwhisper when
-  Omarchy's dictation keys run it (`bin/softly-glow-watch`; level only, no
-  audio kept). The shader is `glow/glow.frag`; rebuild `glow.frag.qsb` with
+  off there. The shader is `glow/glow.frag`; rebuild `glow.frag.qsb` with
   `glow/build-shader.sh` after editing it.
+- New, and a change to what Softly does with the microphone: the glow also
+  follows Superwhisper when Omarchy's dictation keys run it. For Softly's own
+  dictations nothing changes (the level still comes from Voxtype's meter).
+  For Superwhisper's, with the glow on and the dictation keys handed to
+  Omarchy, `bin/softly-glow-watch` opens the microphone a second time while
+  Superwhisper records, through PipeWire's `pw-record`, and reduces the sound
+  to a loudness number in memory. No audio is written, kept or sent. The
+  stream closes when Superwhisper stops or can't be reached and when the
+  helper is stopped or killed. Before 0.6.0 Softly never opened the
+  microphone itself; switching the glow off, or keeping the dictation keys
+  with Softly, keeps it that way. See "A second microphone stream" in the
+  README.
 
 - Setup explains when Voxtype's own overlay still needs disabling, so it
   does not appear alongside Softly's pill. Disabling it is already part of

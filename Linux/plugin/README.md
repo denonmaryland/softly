@@ -35,7 +35,7 @@ Tap a key, speak, tap again, and the words land where your cursor is. Nothing le
 <table>
 <tr>
 <td width="50%" valign="top"><strong>A pill, not a panel.</strong><br>One small capsule with a backlit groove. It appears when you press the key and leaves when the words have landed. Esc or the × cancels.</td>
-<td width="50%" valign="top"><strong>Private by construction.</strong><br>Voxtype's Whisper model runs on your GPU or CPU. Audio stays in memory, the transcript stays on your clipboard, and the plugin never phones home except when you ask it to check for updates.</td>
+<td width="50%" valign="top"><strong>Private by construction.</strong><br>Voxtype's Whisper model runs on your GPU or CPU. Audio stays in memory, the transcript stays on your clipboard, and the plugin never phones home except when you ask it to check for updates. Softly opens the microphone itself in one setup only, to read a loudness number for the glow; see <a href="#a-second-microphone-stream-in-one-setup-only">below</a>.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><strong>Pastes like you would.</strong><br>Ctrl+V in normal apps, Shift+Insert in windows tagged as terminals, sent through Hyprland so Electron apps behave too. If a field refuses the paste, the text is still on the clipboard.</td>
@@ -59,9 +59,20 @@ The capsule, the groove's backlight and the bars take their colours from the Oma
 
 While you dictate, light rises inside the window you're talking into and swells with your voice. There are 51 looks in six groups: milky haze and light, surface textures, ASCII and symbol type, ASCII FX (edge ink, a lit ASCII diorama, meadow, tide, a typing transcript, ANSI art and more, adapted from ascii-diorama; see THIRD_PARTY_NOTICES.md), patterns and shapes, and slow particles (sparklers, gold dust, fireflies, snow). Pick one on the panel's **Glow** tab: click a look and it is kept, and a silent preview plays it on your desktop. **Glow on** under the gallery switches the glow off and back on.
 
-The looks were designed in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/), a page where every setting is a slider; it runs in the browser with a simulated voice and never uses the microphone. Its **Copy settings** button puts a look on the clipboard, and **Paste a look from the Glow Lab**, under the gallery on the Glow tab, saves it to Softly. Softly keeps only the settings it knows and drops anything else that was on the clipboard.
+The looks were designed in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/), a page where every setting is a slider; it runs in the browser with a simulated voice and never uses the microphone (the only thing it fetches is its typefaces, from Google Fonts). Its **Copy settings** button puts a look on the clipboard, and **Paste a look from the Glow Lab**, under the gallery on the Glow tab, saves it to Softly. Softly keeps only the settings it knows and drops anything else that was on the clipboard.
 
-The glow follows Softly's own dictations. When Omarchy's dictation keys run Superwhisper instead, it follows those too: a small helper asks Superwhisper when it is listening and reads the microphone level while it does. Only a loudness number is kept, in memory; no audio is stored or sent.
+The glow follows Softly's own dictations, and for those nothing new touches the microphone: the level comes from Voxtype's own meter, the one the pill has always used.
+
+### A second microphone stream, in one setup only
+
+If you hand the dictation keys to Omarchy (Voice tab › **Dictation keys** › **Omarchy dictation**) and Omarchy's dictation app is Superwhisper, the glow follows Superwhisper's dictations too. Softly gets no loudness from Superwhisper, so in that setup, and only with the glow on, a small helper (`bin/softly-glow-watch`) does two things:
+
+- It asks Superwhisper's local control socket, several times a second, whether it is recording. It reads only that answer.
+- **While Superwhisper is recording, it opens the microphone a second time**, beside Superwhisper's own recording, by running PipeWire's `pw-record`. Each 40 ms of sound is reduced to one loudness number in memory and then dropped.
+
+No audio is written to a file, kept or sent anywhere, and Softly never sees the words. The stream is closed as soon as Superwhisper stops recording or can't be reached, and whenever the helper stops (glow switched off, keys handed back to Softly, shell restarted); if the helper is killed, the recorder is taken down with it. While it runs, your desktop's audio tools list two microphone streams instead of one.
+
+This is new in 0.6.0: before it, Softly never opened the microphone itself. If you would rather it didn't, switch the glow off (Glow tab › **Glow on**) or keep the dictation keys with Softly; either way the helper does not run.
 
 ## The panel
 
@@ -136,7 +147,7 @@ To use Omarchy's keys instead, open the panel's **Voice** tab and pick **Omarchy
 <summary><strong>Dependencies</strong></summary>
 <br>
 
-**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`, and PipeWire's `pw-record`, used only while the glow follows Superwhisper. No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you press **Check for updates**, which reads the latest release tag on GitHub; updates install through `omarchy plugin update`.
+**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`, and PipeWire's `pw-record`, run only while the glow follows a Superwhisper recording (see [A second microphone stream](#a-second-microphone-stream-in-one-setup-only)). No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you press **Check for updates**, which reads the latest release tag on GitHub; updates install through `omarchy plugin update`.
 
 </details>
 

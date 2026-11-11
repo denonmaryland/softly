@@ -37,3 +37,16 @@ SOFTWARE.
 fonts/InstrumentSerif-Regular.ttf, used for look names in the settings panel.
 Copyright 2022 The Instrument Serif Project Authors, SIL Open Font License 1.1;
 the full license is in fonts/InstrumentSerif-OFL.txt.
+
+## Programs Softly runs but does not include
+
+Nothing from these is bundled; they are named here because Softly starts them.
+
+- `pw-record`, part of PipeWire (https://pipewire.org, MIT). Run by
+  `bin/softly-glow-watch` only while the glow follows a Superwhisper
+  recording: it opens the microphone a second time and writes raw sound to a
+  pipe, which the helper reduces to a loudness number in memory. No audio is
+  written to a file, kept or sent. The README's "A second microphone stream"
+  section says when this happens and how to avoid it.
+- Superwhisper's local control socket is asked whether it is recording; only
+  that answer is read.
