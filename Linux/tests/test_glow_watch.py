@@ -231,8 +231,8 @@ class Follows(unittest.TestCase):
         rig.backend.phase = "idle"
         self.assertTrue(until(lambda: state_of(pid) is None), "the recorder was not closed and reaped")
         self.assertIsNone(rig.proc.poll(), "the helper keeps running, waiting for the next dictation")
-        self.assertTrue(rig.said({"recording": False}))
-        self.assertIs(rig.last_recording(), False)
+        # The stop is announced right after the recorder is reaped; wait for that line.
+        self.assertTrue(until(lambda: rig.last_recording() is False), "the stop was never announced")
         seen = len(rig.lines)
         time.sleep(0.3)
         self.assertEqual([l for l in rig.lines[seen:] if "rms" in l], [], "levels kept coming after the stop")
@@ -263,8 +263,8 @@ class StalledAudio(unittest.TestCase):
         self.assertFalse(gone(pid))
         rig.backend.phase = "idle"
         self.assertTrue(until(lambda: state_of(pid) is None, 1.5), "the recorder stayed open after the stop")
-        self.assertTrue(rig.said({"recording": False}))
-        self.assertIs(rig.last_recording(), False)
+        # The stop is announced right after the recorder is reaped; wait for that line.
+        self.assertTrue(until(lambda: rig.last_recording() is False), "the stop was never announced")
 
     def test_backend_disappearing_closes_the_recorder(self):
         rig = Rig(self, "silent")
