@@ -26,6 +26,9 @@ this helper is told to stop:
     killed if it does not go, and reaped before this helper exits;
   - if this helper is killed outright, the kernel terminates the recorder
     (PR_SET_PDEATHSIG), and the helper stops by itself if its parent is gone.
+    That tie is made before the recorder program starts, and checked: a
+    recorder whose helper is already gone never starts, and neither does one
+    the tie could not be made for.
 
     softly-glow-watch <backend>
 """
@@ -59,6 +62,7 @@ try:
 except OSError:
     _libc = None
 PR_SET_PDEATHSIG = 1
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
 
 
 def emit(obj):
@@ -120,18 +124,41 @@ def rms(data):
     return math.sqrt(sum(s * s for s in samples) / n) / 32768.0
 
 
-def _die_with_parent():
-    # Runs in the recorder just before exec: if this helper dies without
-    # cleaning up (SIGKILL, a crash), the kernel sends the recorder SIGTERM.
-    if _libc is not None:
-        _libc.prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+def _before_exec(helper):
+    """Runs in the new process between fork and exec, before it is a recorder.
+
+    Ties the recorder's life to this helper's, so a helper that dies without
+    cleaning up (SIGKILL, a crash) cannot leave the microphone open. The order
+    matters, because the helper can die at any point in here:
+
+      1. Put the stop signals back to "terminate". The fork copied this
+         helper's handlers, which only set a flag; left in place they would
+         swallow the kernel's signal in step 2 until exec.
+      2. Ask the kernel to send SIGTERM when the helper dies. From here on a
+         dying helper takes this process with it.
+      3. If the helper died before step 2, nothing was sent: this process has
+         already been handed to another parent. Check, and stop here.
+    """
+    for sig in STOP_SIGNALS:
+        signal.signal(sig, signal.SIG_DFL)
+    if _libc is None or _libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGTERM), 0, 0, 0) != 0:
+        raise OSError("cannot tie the recorder to its helper")
+    if os.getppid() != helper:
+        os._exit(0)
 
 
 def open_mic():
-    """Start the recorder with its audio on a pipe we read without blocking."""
+    """Start the recorder with its audio on a pipe we read without blocking.
+
+    Returns None, with no recorder running, if it cannot be started or cannot
+    be tied to this helper's life.
+    """
+    if _libc is None:
+        return None
+    helper = os.getpid()
     try:
         mic = subprocess.Popen(RECORDER, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, preexec_fn=_die_with_parent)
+                               stderr=subprocess.DEVNULL, preexec_fn=lambda: _before_exec(helper))
     except (OSError, subprocess.SubprocessError):
         return None
     os.set_blocking(mic.stdout.fileno(), False)
@@ -264,7 +291,7 @@ def main(argv):
         sys.stderr.write("usage: softly-glow-watch superwhisper\n")
         return 2
     watch = Watch(BACKENDS[argv[1]])
-    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    for sig in STOP_SIGNALS:
         signal.signal(sig, watch.on_signal)
     try:
         emit({"recording": False})

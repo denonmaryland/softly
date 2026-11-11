@@ -6,8 +6,9 @@ microphone or a real dictation app: `pw-record` is a stand-in script on a
 private PATH that writes a made-up byte pattern (or nothing), and the backend
 is a made-up control socket in a temporary directory. They check that the
 microphone stand-in is closed whenever the backend stops, disappears or hangs,
-whenever the helper is told to stop or is killed, and that no audio byte
-reaches a file or the helper's output.
+whenever the helper is told to stop or is killed (also in the instant between
+forking the recorder and starting it), and that no audio byte reaches a file
+or the helper's output.
 Run: python3 -m unittest discover Linux/tests"""
 import importlib.machinery
 import importlib.util
@@ -338,6 +339,176 @@ class Stopping(unittest.TestCase):
             self.fail("the helper kept running with nobody reading it")
         self.assertTrue(until(lambda: gone(pid), 0.5), "the recorder outlived the helper")
         self.assertEqual(rig.proc.stderr.read(), b"")
+
+
+# Runs the shipped helper with a made-up backend that is always recording and
+# a stand-in recorder, and can park the freshly forked recorder process just
+# before or just after the helper's pre-exec setup, so a test can kill the
+# helper at exactly that point. Only the scheduling is changed; the setup that
+# runs is the shipped one.
+RUNNER = r'''
+import importlib.machinery, importlib.util, os, sys, time
+helper, mode, rig = sys.argv[1:4]
+loader = importlib.machinery.SourceFileLoader("softly_glow_watch_run", helper)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+mod = importlib.util.module_from_spec(spec)
+loader.exec_module(mod)
+mod.RECORDER = [sys.executable, os.path.join(rig, "recorder.py")]
+mod.BACKENDS["superwhisper"] = lambda: True
+real = mod._before_exec
+
+
+def hold():
+    tmp = os.path.join(rig, "child.tmp")
+    with open(tmp, "w") as f:
+        f.write(str(os.getpid()))
+    os.rename(tmp, os.path.join(rig, "child"))
+    end = time.monotonic() + 15
+    while not os.path.exists(os.path.join(rig, "release")):
+        if time.monotonic() > end:
+            os._exit(0)
+        time.sleep(0.005)
+
+
+def staged(*args):
+    if mode == "before":
+        hold()
+    real(*args)
+    if mode == "after":
+        hold()
+
+
+class RefusingLibc:
+    @staticmethod
+    def prctl(*args):
+        return -1
+
+
+if mode in ("before", "after"):
+    mod._before_exec = staged
+elif mode == "no-libc":
+    mod._libc = None
+elif mode == "prctl-refused":
+    mod._libc = RefusingLibc
+sys.exit(mod.main(["softly-glow-watch", "superwhisper"]))
+'''
+
+RUNNER_RECORDER = r'''
+import os, time
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recorder.pids"), "a") as f:
+    f.write("%d\n" % os.getpid())
+end = time.monotonic() + 20
+while time.monotonic() < end:
+    time.sleep(0.1)
+'''
+
+
+class StartRig:
+    """The helper started through RUNNER; see there."""
+
+    def __init__(self, case, mode):
+        self.case = case
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = self.tmp.name
+        for name, text in (("runner.py", RUNNER), ("recorder.py", RUNNER_RECORDER)):
+            with open(os.path.join(self.dir, name), "w") as f:
+                f.write(text)
+        self.err = open(os.path.join(self.dir, "stderr"), "w+")
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+        self.proc = subprocess.Popen([sys.executable, os.path.join(self.dir, "runner.py"), WATCH, mode, self.dir],
+                                     env=env, cwd=self.dir, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=self.err)
+        case.addCleanup(self.close)
+
+    def pids(self, name):
+        try:
+            with open(os.path.join(self.dir, name)) as f:
+                return [int(x) for x in f.read().split()]
+        except OSError:
+            return []
+
+    def stderr(self):
+        self.err.seek(0)
+        return self.err.read()
+
+    def held(self):
+        """The pid of the forked, not yet started recorder, once it is parked."""
+        pid = until(lambda: (self.pids("child") or [None])[0])
+        self.case.assertIsNotNone(pid, "the recorder process never reached the barrier: " + self.stderr())
+        self.case.assertFalse(gone(pid))
+        self.case.assertEqual(self.pids("recorder.pids"), [], "the recorder started before the barrier")
+        return pid
+
+    def release(self):
+        with open(os.path.join(self.dir, "release"), "w"):
+            pass
+
+    def kill_helper(self):
+        self.proc.kill()
+        self.proc.wait(timeout=3)
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait(timeout=3)
+        self.release()
+        for pid in self.pids("child") + self.pids("recorder.pids"):  # only processes this rig started
+            if not gone(pid):
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+        self.err.close()
+        self.tmp.cleanup()
+
+
+class KilledWhileStarting(unittest.TestCase):
+    """Re-review finding: a helper that dies between forking the recorder and
+    starting it must not leave a recorder behind."""
+
+    def test_helper_dies_before_the_recorder_is_tied_to_it(self):
+        rig = StartRig(self, "before")
+        child = rig.held()
+        rig.kill_helper()
+        self.assertFalse(gone(child), "nothing has told it yet; it is still parked")
+        rig.release()  # the shipped setup runs now, with the helper already gone
+        self.assertTrue(until(lambda: gone(child), 2.0), "an orphaned recorder process stayed alive")
+        time.sleep(0.2)
+        self.assertEqual(rig.pids("recorder.pids"), [], "the recorder started although its helper was gone")
+
+    def test_helper_dies_after_the_tie_and_before_the_recorder_starts(self):
+        rig = StartRig(self, "after")
+        child = rig.held()
+        rig.kill_helper()
+        # Still parked, never released: the kernel's signal alone must end it.
+        self.assertTrue(until(lambda: gone(child), 2.0), "the kernel's signal was swallowed before exec")
+        rig.release()
+        time.sleep(0.2)
+        self.assertEqual(rig.pids("recorder.pids"), [], "the recorder started although its helper was gone")
+
+    def test_recorder_starts_normally_when_the_helper_lives(self):
+        for mode in ("before", "after"):
+            with self.subTest(barrier=mode):
+                rig = StartRig(self, mode)
+                child = rig.held()
+                rig.release()
+                self.assertTrue(until(lambda: rig.pids("recorder.pids")), "the recorder never started: " + rig.stderr())
+                self.assertEqual(rig.pids("recorder.pids"), [child])
+                rig.proc.send_signal(signal.SIGTERM)
+                self.assertEqual(rig.proc.wait(timeout=3), 0, rig.stderr())
+                self.assertTrue(until(lambda: gone(child), 0.5), "the recorder outlived the helper")
+                self.assertEqual(rig.stderr(), "")
+
+    def test_no_recorder_when_it_cannot_be_tied_to_the_helper(self):
+        for mode in ("no-libc", "prctl-refused"):
+            with self.subTest(mode=mode):
+                rig = StartRig(self, mode)
+                time.sleep(0.5)
+                self.assertIsNone(rig.proc.poll(), "the helper should keep following: " + rig.stderr())
+                self.assertEqual(rig.pids("recorder.pids"), [], "a recorder started without the tie")
+                rig.proc.send_signal(signal.SIGTERM)
+                self.assertEqual(rig.proc.wait(timeout=3), 0, rig.stderr())
+                self.assertEqual(rig.pids("recorder.pids"), [])
 
 
 class NothingKept(unittest.TestCase):
