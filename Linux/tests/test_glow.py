@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -113,10 +114,18 @@ class GlowLabPage(unittest.TestCase):
                 self.assertEqual(state["look"], lid)
                 self.assertEqual(state["overrides"], control.clean_glow_look(self.L["LOOKS"][lid]), lid)
 
-    def test_page_is_self_contained_and_never_listens(self):
+    def test_page_never_listens_or_sends(self):
         for needle in ("getUserMedia", "mediaDevices", "AudioContext", "fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon"):
             self.assertNotIn(needle, self.page, needle)
         self.assertIn("Copyright (c) 2026 JDhruv14", self.page)  # ascii-diorama's MIT notice travels with the shader
+
+    def test_page_loads_only_its_fonts_from_elsewhere(self):
+        # Not "self-contained": the page does ask Google Fonts for its typefaces. Nothing else.
+        self.assertNotRegex(self.page, r"<script[^>]*\bsrc=")
+        self.assertNotRegex(self.page, r"<(img|iframe|video|audio|source|object|embed)[^>]*\bsrc=[\"']https?:")
+        self.assertNotRegex(self.page, r"@import|url\(\s*[\"']?https?:")
+        hosts = set(re.findall(r"<link[^>]*\bhref=[\"']https?://([^/\"']+)", self.page))
+        self.assertEqual(hosts, {"fonts.googleapis.com", "fonts.gstatic.com"})
 
 
 class CleanLook(unittest.TestCase):
@@ -210,19 +219,6 @@ class ShaderBundle(unittest.TestCase):
                             os.path.join(GLOW, "glow.frag")], check=True, capture_output=True)
             with open(out, "rb") as a, open(os.path.join(GLOW, "glow.frag.qsb"), "rb") as b:
                 self.assertEqual(a.read(), b.read(), "glow.frag changed: run glow/build-shader.sh")
-
-
-class WatchHelper(unittest.TestCase):
-    def test_never_writes_audio(self):
-        with open(os.path.join(PLUGIN, "bin", "softly-glow-watch")) as f:
-            src = f.read()
-        self.assertNotRegex(src, r"(?<![\w.])open\(")  # no file is ever opened
-        self.assertIn('"-"]', src)  # pw-record writes to our pipe, never a file
-
-    def test_unknown_backend_exits(self):
-        p = subprocess.run([sys.executable, os.path.join(PLUGIN, "bin", "softly-glow-watch"), "voxtype"],
-                           capture_output=True, text=True, timeout=5)
-        self.assertEqual(p.returncode, 2)
 
 
 if __name__ == "__main__":

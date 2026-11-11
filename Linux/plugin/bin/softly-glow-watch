@@ -11,23 +11,54 @@ is. It prints JSON lines on stdout:
 
 Supported backend: superwhisper (asks its local control socket for status).
 
-The level comes from `pw-record` (raw 16 kHz mono) and is reduced to one RMS
-number in memory, chunk by chunk. No audio is kept, written or sent anywhere,
-and the microphone is opened only while the backend itself is recording.
+What it does with the microphone, plainly: while the backend is recording,
+this helper opens the microphone a second time, beside the backend's own
+recording, by running `pw-record` (raw 16 kHz mono, written to a pipe). Each
+40 ms piece is reduced to one loudness number in memory and then dropped. No
+audio is kept, written to a file or sent anywhere.
+
+The recorder is closed as soon as the backend stops, cannot be reached, or
+this helper is told to stop:
+
+  - the backend is asked for its status on a clock (STATUS_EVERY), whether or
+    not the recorder is producing audio; audio is read without blocking;
+  - SIGTERM, SIGINT and SIGHUP end the loop, and the recorder is terminated,
+    killed if it does not go, and reaped before this helper exits;
+  - if this helper is killed outright, the kernel terminates the recorder
+    (PR_SET_PDEATHSIG), and the helper stops by itself if its parent is gone.
 
     softly-glow-watch <backend>
 """
+import ctypes
 import json
 import math
 import os
+import select
+import signal
 import socket
 import struct
 import subprocess
 import sys
 import time
 
-POLL = 0.07          # status checks while idle, seconds
-CHUNK = 640          # samples per level reading (40 ms at 16 kHz)
+POLL = 0.07           # status checks while idle, seconds
+STATUS_EVERY = 0.12   # status checks while recording, seconds
+STATUS_DEADLINE = 0.5 # longest one status check may take, seconds
+UNREACHABLE = 1.0     # pause between checks while the backend cannot be reached
+REOPEN = 1.0          # pause before reopening a recorder that ended by itself
+QUIET_AFTER = 0.25    # no audio for this long reads as silence
+TERM_GRACE = 0.4      # how long the recorder gets to exit before it is killed
+CHUNK = 640           # samples per level reading (40 ms at 16 kHz)
+CHUNK_BYTES = CHUNK * 2
+
+RECORDER = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16",
+            "--latency", "20ms", "--media-role", "Communication", "-"]
+
+try:
+    _libc = ctypes.CDLL(None, use_errno=True)
+except OSError:
+    _libc = None
+PR_SET_PDEATHSIG = 1
 
 
 def emit(obj):
@@ -48,24 +79,33 @@ def superwhisper_socket():
 
 
 def superwhisper_recording():
-    """True while Superwhisper is listening, False otherwise; None if unreachable."""
+    """True while Superwhisper is listening, False otherwise; None if unreachable.
+
+    Only the reply's "phase" is looked at. The whole exchange is over within
+    STATUS_DEADLINE, however slowly the other side answers.
+    """
     path = superwhisper_socket()
     if not path:
         return None
+    deadline = time.monotonic() + STATUS_DEADLINE
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(0.5)
+            s.settimeout(STATUS_DEADLINE)
             s.connect(path)
             s.sendall(b'{"version":1,"command":"status"}\n')
             buf = b""
             while not buf.endswith(b"\n") and len(buf) < 1 << 20:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return None
+                s.settimeout(left)
                 part = s.recv(65536)
                 if not part:
                     break
                 buf += part
         reply = json.loads(buf.decode("utf-8", "replace") or "{}")
         return reply.get("phase") == "recording"
-    except (OSError, ValueError):
+    except (OSError, ValueError, AttributeError):
         return None
 
 
@@ -80,65 +120,169 @@ def rms(data):
     return math.sqrt(sum(s * s for s in samples) / n) / 32768.0
 
 
+def _die_with_parent():
+    # Runs in the recorder just before exec: if this helper dies without
+    # cleaning up (SIGKILL, a crash), the kernel sends the recorder SIGTERM.
+    if _libc is not None:
+        _libc.prctl(PR_SET_PDEATHSIG, signal.SIGTERM, 0, 0, 0)
+
+
 def open_mic():
+    """Start the recorder with its audio on a pipe we read without blocking."""
     try:
-        return subprocess.Popen(
-            ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16",
-             "--latency", "20ms", "--media-role", "Communication", "-"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    except OSError:
+        mic = subprocess.Popen(RECORDER, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, preexec_fn=_die_with_parent)
+    except (OSError, subprocess.SubprocessError):
         return None
+    os.set_blocking(mic.stdout.fileno(), False)
+    return mic
 
 
 def close_mic(mic):
-    if mic:
+    """Stop the recorder and wait for it: asked first, killed if it stays."""
+    if not mic:
+        return
+    try:
         mic.terminate()
+    except OSError:
+        pass
+    try:
+        mic.wait(timeout=TERM_GRACE)
+    except subprocess.TimeoutExpired:
         try:
-            mic.wait(timeout=1)
-        except subprocess.TimeoutExpired:
             mic.kill()
+        except OSError:
+            pass
+        try:
+            mic.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+    if mic.stdout:
+        try:
+            mic.stdout.close()
+        except OSError:
+            pass
+
+
+class Watch:
+    def __init__(self, check):
+        self.check = check
+        self.stop = False
+        self.recording = False
+        self.mic = None
+        self.buf = bytearray()
+        self.heard = 0.0       # when audio last arrived
+        self.quiet = False     # a silence reading was already sent for this gap
+        self.reopen_at = 0.0
+        self.parent = os.getppid()
+
+    def on_signal(self, signum, frame):
+        # Only a flag: every wait in the loop is short, so the loop sees it
+        # within one tick and cleans up on its own stack.
+        self.stop = True
+
+    def drop_mic(self):
+        close_mic(self.mic)
+        self.mic = None
+        del self.buf[:]
+
+    def start_mic(self, now):
+        self.mic = open_mic()
+        self.heard, self.quiet = now, False
+        if self.mic is None:
+            self.reopen_at = now + REOPEN
+
+    def read_audio(self, now):
+        """Take whatever audio is waiting; never blocks."""
+        try:
+            data = os.read(self.mic.stdout.fileno(), 65536)
+        except BlockingIOError:
+            return
+        except OSError:
+            data = b""
+        if not data:                      # the recorder ended by itself
+            self.drop_mic()
+            self.reopen_at = now + REOPEN
+            emit({"rms": 0.0})
+            return
+        self.buf += data
+        whole = len(self.buf) // CHUNK_BYTES
+        if whole:
+            # Only the newest whole piece is measured; older ones are dropped
+            # unread so the glow never runs behind the voice.
+            last = bytes(self.buf[(whole - 1) * CHUNK_BYTES: whole * CHUNK_BYTES])
+            del self.buf[: whole * CHUNK_BYTES]
+            self.heard, self.quiet = now, False
+            emit({"rms": round(rms(last), 5)})
+
+    def set_recording(self, on, now):
+        if on == self.recording:
+            return
+        self.recording = on
+        if on:
+            emit({"recording": True})
+            self.start_mic(now)
+        else:
+            self.drop_mic()               # the microphone goes first
+            emit({"recording": False})
+
+    def run(self):
+        next_check = 0.0
+        while not self.stop:
+            now = time.monotonic()
+            if os.getppid() != self.parent:   # the shell that started us is gone
+                break
+            if now >= next_check:
+                state = self.check()
+                now = time.monotonic()
+                if self.stop:
+                    break
+                self.set_recording(bool(state), now)
+                if state is None:
+                    next_check = now + UNREACHABLE
+                else:
+                    next_check = now + (STATUS_EVERY if self.recording else POLL)
+            if self.recording and self.mic is None and now >= self.reopen_at:
+                self.start_mic(now)
+            wait = max(0.0, min(next_check - now, POLL))
+            if self.mic is not None:
+                ready, _, _ = select.select([self.mic.stdout], [], [], wait)
+                now = time.monotonic()
+                if self.stop:
+                    break
+                if ready:
+                    self.read_audio(now)
+                elif not self.quiet and now - self.heard >= QUIET_AFTER:
+                    self.quiet = True     # a stalled source reads as silence
+                    emit({"rms": 0.0})
+            else:
+                time.sleep(wait)
 
 
 def main(argv):
     if len(argv) != 2 or argv[1] not in BACKENDS:
         sys.stderr.write("usage: softly-glow-watch superwhisper\n")
         return 2
-    check = BACKENDS[argv[1]]
-    recording, mic, ticks = False, None, 0
-    emit({"recording": False})
+    watch = Watch(BACKENDS[argv[1]])
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, watch.on_signal)
     try:
-        while True:
-            if recording and mic and mic.stdout:
-                data = mic.stdout.read(CHUNK * 2)
-                if data:
-                    emit({"rms": round(rms(data), 5)})
-                else:
-                    close_mic(mic)
-                    mic = None
-                ticks += 1
-                if ticks % 3:
-                    continue
-            else:
-                time.sleep(POLL)
-            now = check()
-            if now is None:
-                now = False
-                time.sleep(1.0)
-            if now != recording:
-                recording = now
-                emit({"recording": recording})
-                if recording:
-                    mic = open_mic()
-                else:
-                    close_mic(mic)
-                    mic = None
-            elif recording and mic is None:
-                mic = open_mic()
-                time.sleep(POLL)
+        emit({"recording": False})
+        watch.run()
     except (KeyboardInterrupt, BrokenPipeError):
         pass
     finally:
-        close_mic(mic)
+        watch.drop_mic()
+    try:
+        if watch.recording:
+            emit({"recording": False})
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError):
+        try:
+            # Nobody is reading any more; keep Python from complaining at exit.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except OSError:
+            pass
     return 0
 
 
