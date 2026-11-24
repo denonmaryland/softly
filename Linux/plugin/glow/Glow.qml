@@ -18,6 +18,11 @@ Scope {
     property real rms: 0
     // softly.json "glow": { look, overrides }
     property var config: ({})
+    // "glow" draws the look; "rim" only a thin ink line round the screen edge
+    // (Solid Glass's lit rim), brightening with the voice.
+    property string style: "glow"
+    property color ink: "#ebebeb"
+    readonly property bool rim: style === "rim"
     readonly property var look: Looks.resolve(config)
     readonly property var glyphs: Looks.atlasGlyphs(look)
 
@@ -95,7 +100,7 @@ Scope {
         r = spring(glowLevel, glowVel, Math.max(level, kick), 16, 6)
         glowLevel = Math.max(0, Math.min(1, r[0])); glowVel = r[1]
         if (glowLevel <= 0 || glowLevel >= 1) glowVel = 0
-        if (look.particles !== "off" || particles.count > 0) particles.advance(dt)
+        if (!rim && (look.particles !== "off" || particles.count > 0)) particles.advance(dt)
     }
     FrameAnimation {
         running: glow.running
@@ -183,7 +188,7 @@ Scope {
         ShaderEffect {
             id: shader
             anchors.fill: parent
-            visible: glow.presence > 0.001 || glow.warm
+            visible: !glow.rim && (glow.presence > 0.001 || glow.warm)
             opacity: Math.max(glow.presence, glow.warm ? 0.004 : 0)
             blending: true
             fragmentShader: Qt.resolvedUrl("glow.frag.qsb")
@@ -223,7 +228,7 @@ Scope {
         Particles {
             id: particles
             anchors.fill: parent
-            visible: glow.presence > 0.001 && glow.look.particles !== "off"
+            visible: !glow.rim && glow.presence > 0.001 && glow.look.particles !== "off"
             opacity: glow.presence
             look: glow.look
             rects: glow.rects
@@ -233,6 +238,17 @@ Scope {
             level: glow.level
             emitting: glow.want
             rounding: glow.rounding
+        }
+
+        // Rim: four 1 px lines at the screen edge, lit while listening.
+        Item {
+            anchors.fill: parent
+            visible: glow.rim && glow.presence > 0.001
+            opacity: glow.presence * (0.3 + 0.55 * glow.glowLevel)
+            Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: glow.ink }
+            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: glow.ink }
+            Rectangle { anchors { top: parent.top; bottom: parent.bottom; left: parent.left } width: 1; color: glow.ink }
+            Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right } width: 1; color: glow.ink }
         }
     }
 }

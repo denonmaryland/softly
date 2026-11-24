@@ -161,7 +161,7 @@ class GlowSettings(unittest.TestCase):
         g = self.saved()["glow"]
         self.assertEqual(g["look"], "phosphor")
         self.assertEqual(g["overrides"], {"strength": 1.2, "tex": "ascii", "glyphs": "braille", "colA": "#d4ffbf"})
-        self.assertEqual(control.glow_state(), {"enabled": True, "look": "phosphor", "custom": True,
+        self.assertEqual(control.glow_state(), {"enabled": True, "style": "glow", "look": "phosphor", "custom": True,
                                                 "overrides": {"strength": 1.2, "tex": "ascii", "glyphs": "braille", "colA": "#d4ffbf"}})
 
     def test_custom_lab_look_keeps_the_saved_base(self):
@@ -195,8 +195,25 @@ class GlowSettings(unittest.TestCase):
             control.main(["control.py", "set", "pill", "false"])
         self.assertIs(self.saved()["pill"], False)
 
+    def test_rim_style_is_kept_and_checked(self):
+        # Through main(), as the popover and Settings call it. main() prints the
+        # whole state, recent dictations included: point those at a temp file
+        # and keep stdout out of the test log.
+        quiet = patch("sys.stdout", new_callable=io.StringIO)
+        quiet.start(); self.addCleanup(quiet.stop)
+        recent = patch.object(control, "RECENT", os.path.join(self.dir.name, "recent.json"))
+        recent.start(); self.addCleanup(recent.stop)
+        stub = patch.object(control, "run", return_value=(1, "", ""))
+        stub.start(); self.addCleanup(stub.stop)
+        self.assertEqual(control.main(["control.py", "glow", "style", "rim"]), 0)
+        self.assertEqual(control.glow_state()["style"], "rim")
+        control.main(["control.py", "glow", "look", "aurora"])
+        self.assertEqual(control.glow_state()["style"], "rim")
+        control.main(["control.py", "glow", "style", "sparkle"])
+        self.assertEqual(control.glow_state()["style"], "rim")
+
     def test_default_state_is_on_with_milk(self):
-        self.assertEqual(control.glow_state(), {"enabled": True, "look": "milk", "custom": False, "overrides": {}})
+        self.assertEqual(control.glow_state(), {"enabled": True, "style": "glow", "look": "milk", "custom": False, "overrides": {}})
 
     def test_tuning_one_value(self):
         control.save_glow({"look": "storm"})

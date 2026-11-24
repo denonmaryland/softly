@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Solid Glass, optional: while the Solid Glass material is on
+  (~/.local/state/omarchy-solid-glass/tokens.json says so), the pill is a flat
+  glass capsule (status dot, waveform, mono timer, round close button, and a
+  "Tap Right Alt to finish" line under it), and the bar popover opens as a
+  quick card with five states (ready, listening, transcribing, done, problem).
+  Colours come from the material's tokens, so both follow the theme in dark
+  and light. Without that file Softly looks exactly as before.
+- Screen rim: the glow can be a thin ink line round the screen edge instead
+  (`control.py glow style rim|glow`).
+- integration/SettingsModel.qml: Softly's settings as a model a settings app
+  can load by URL. `control.py state` now reports the default microphone's
+  name, and `control.py service start|stop` starts or stops Voxtype.
+
 ## 0.6.0
 
 - Fixed: long dictations no longer pick up phantom sentences such as "Thanks

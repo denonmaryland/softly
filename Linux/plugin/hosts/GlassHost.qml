@@ -15,7 +15,8 @@ Kit.PopupPanel {
   focusTarget: softly ? softly.keyboardItem : null
   // Compact card by the bar, or the wide window centred on the bar (E).
   centerOnBar: softly ? softly.expanded : false
-  contentWidth: host.fittedContentWidth(Style.space(softly && softly.expanded ? 1020 : 420))
+  // The Solid Glass quick card (GlassCard.qml) is 326 wide, as in Paper T1.
+  contentWidth: host.fittedContentWidth(softly && softly.cardMode ? 326 : Style.space(softly && softly.expanded ? 1020 : 420))
   contentHeight: softly && softly.expanded ? host.fittedContentHeight(Style.space(740), Style.space(740))
                                            : host.fittedContentHeight(softly ? softly.contentImplicitHeight : 0, Style.space(860))
 

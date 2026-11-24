@@ -48,6 +48,41 @@ Panel {
   // ---------- Stage layout: a compact card by the bar, or a wide window (E) ----------
   property bool expanded: false
   property bool expandedRead: false
+  property bool wideSetting: false
+
+  // ---------- Solid Glass (optional) ----------
+  // While the material is on (its tokens file says so), the compact popover
+  // is the T1 quick card (GlassCard.qml) in the material's colours, and
+  // "Dictation settings" opens the denon.settings Dictation page when that is
+  // installed. Without either, nothing changes.
+  property var sg: ({})
+  readonly property bool glass: sg.enabled === true
+  readonly property bool cardMode: glass && !expanded
+  FileView {
+    path: Quickshell.env("HOME") + "/.local/state/omarchy-solid-glass/tokens.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: { try { const t = JSON.parse(text()); root.sg = t && t.version === 1 ? t : ({}) } catch (e) { root.sg = ({}) } }
+    onLoadFailed: root.sg = ({})
+  }
+  property bool settingsApp: false
+  FileView {
+    path: root.pluginDir + "/../denon.settings/manifest.json"
+    printErrors: false
+    onLoaded: root.settingsApp = true
+    onLoadFailed: root.settingsApp = false
+  }
+  property string microphone: "Microphone"
+  function openSettings(route) {
+    if (settingsApp) {
+      Quickshell.execDetached(["omarchy-shell", "denon.settings", "page", "dictation" + (route ? "/" + route : "")])
+      close()
+    } else {
+      if (route === "keys") page = "recent"
+      expanded = true
+    }
+  }
   readonly property real sidebarWidth: Style.space(352)
   readonly property var tabs: [{ id: "glow", label: "Glow" }, { id: "pill", label: "Pill" }, { id: "voice", label: "Voice" },
                                { id: "words", label: "Words" }, { id: "recent", label: "Recent" }]
@@ -78,7 +113,7 @@ Panel {
   property real demoTime: 0
   property real demoLevel: 0.5
   FrameAnimation {
-    running: root.opened
+    running: root.opened && !root.cardMode
     onTriggered: {
       const dt = Math.min(0.05, frameTime)
       root.demoTime += dt
@@ -202,7 +237,9 @@ Panel {
       dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
       omarchyDictation = s.omarchyDictation || null
       if (s.glow) { glowEnabled = s.glow.enabled !== false; glowLook = s.glow.look || "milk"; glowCustom = s.glow.custom === true; const o = s.glow.overrides || ({}); if (JSON.stringify(o) !== JSON.stringify(glowOverrides)) glowOverrides = o }
-      if (!expandedRead) { expandedRead = true; expanded = s.panelWide === true; if (setup && !setup.complete) page = "recent" }
+      wideSetting = s.panelWide === true
+      microphone = typeof s.microphone === "string" ? s.microphone : "Microphone"
+      if (!expandedRead) { expandedRead = true; expanded = s.panelWide === true && !glass; if (setup && !setup.complete) page = "recent" }
       if (s.update) { update = s.update; checkingUpdate = false }
       if (s.errors && s.errors.length) message = s.errors.join("\n")
       else if (message.indexOf("Saving") === 0) message = "Saved · Voxtype restarted"
@@ -363,7 +400,7 @@ Panel {
   onRowCountChanged: if (cursor >= rowCount) cursor = Math.max(0, rowCount - 1)
   Component.onCompleted: refresh()
   onOpenedChanged: {
-    if (opened) { message = ""; refresh(); poll.restart() }
+    if (opened) { message = ""; expanded = glass ? false : wideSetting; refresh(); poll.restart() }
     else { poll.stop(); stylesOpen = false; keysOpen = false; langsOpen = false; galleryFocus = -1; keyboard.forceActiveFocus() }
   }
 
@@ -378,6 +415,10 @@ Panel {
     // Opens on a tab: glow, pill, voice, words or recent (main and settings still work).
     function show(name: string): void { root.page = ({ main: "glow", settings: "voice" })[name] || name; root.open() }
     function expand(on: bool): void { if (root.expanded !== on) root.toggleExpanded() }
+    // UI checks only: draw the Solid Glass card in one state (idle, listening,
+    // processing, done, error) without the microphone. "done" shows a stand-in
+    // line, never a real dictation.
+    function face(name: string): void { glassCard.stage(name) }
     function state(): string {
       return JSON.stringify({loaded: root.loaded, hotkey: root.hotkey, keysOpen: root.keysOpen, sounds: root.sounds, tapToStart: root.tapToStart, pillTheme: root.pillTheme, vocabulary: root.vocabulary,
                              service: root.service, daemon: root.daemon, model: root.model, message: root.message})
@@ -428,7 +469,7 @@ Panel {
   property bool useGlassHost: false
   readonly property var popup: hostLoader.item
   readonly property Item keyboardItem: keyboard
-  readonly property real contentImplicitHeight: side.implicitHeight + Style.space(12) + (page === "glow" ? galleryCol.implicitHeight : content.implicitHeight)
+  readonly property real contentImplicitHeight: cardMode ? glassCard.implicitHeight : side.implicitHeight + Style.space(12) + (page === "glow" ? galleryCol.implicitHeight : content.implicitHeight)
   FileView {
     path: root.pluginDir + "/../denon.bar/panels/PopupPanel.qml"
     printErrors: false
@@ -446,8 +487,9 @@ Panel {
       anchors.fill: parent
       blocked: wordField.activeFocus || heardField.activeFocus || typedField.activeFocus || searchField.activeFocus
       onCloseRequested: root.close()
-      onTabRequested: function(direction) { root.switchPanel(direction) }
+      onTabRequested: function(direction) { if (!root.cardMode) root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
+        if (root.cardMode) return
         if (root.page === "glow") {
           const n = root.galleryIds.length
           if (!n) return
@@ -461,10 +503,12 @@ Panel {
         else if (dx && root.cursor === 2 && root.keysOpen && !root.omarchyMode) root.stepHotkey(dx)
       }
       onActivateRequested: {
+        if (root.cardMode) return
         if (root.page === "glow") { if (root.galleryFocus >= 0 && root.galleryIds[root.galleryFocus]) root.setGlowLook(root.galleryIds[root.galleryFocus]) }
         else root.activate()
       }
       onTextKey: function(text, modifiers) {
+        if (root.cardMode) { if (text === "p" || text === "P") root.preview(); return }
         if (text === "e" || text === "E") root.toggleExpanded()
         else if (text === "/" && root.page === "glow" && root.expanded) searchField.forceActiveFocus()
         else if (text >= "1" && text <= "5") root.page = root.tabs[Number(text) - 1].id
@@ -472,8 +516,17 @@ Panel {
       }
 
       // ---------- Stage: hero + tabs (+ tuning in the wide window) ----------
+      GlassCard {
+        id: glassCard
+        visible: root.cardMode
+        width: parent.width
+        softly: root
+        sg: root.sg
+      }
+
       Column {
         id: side
+        visible: !root.cardMode
         x: 0; y: 0
         width: root.expanded ? root.sidebarWidth : parent.width
         spacing: Style.space(12)
@@ -725,7 +778,7 @@ Panel {
       // ---------- Glow tab: every look, live ----------
       Item {
         id: gallery
-        visible: root.page === "glow"
+        visible: root.page === "glow" && !root.cardMode
         x: root.expanded ? root.sidebarWidth + Style.space(24) : 0
         y: root.expanded ? 0 : side.height + Style.space(12)
         width: parent.width - x
@@ -929,7 +982,7 @@ Panel {
       // The popover is capped at the screen's height; the rest scrolls.
       Flickable {
         id: scroller
-        visible: root.page !== "glow"
+        visible: root.page !== "glow" && !root.cardMode
         x: root.expanded ? root.sidebarWidth + Style.space(24) : 0
         y: root.expanded ? 0 : side.height + Style.space(12)
         width: parent.width - x

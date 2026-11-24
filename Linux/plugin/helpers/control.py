@@ -622,14 +622,46 @@ def glow_tune(key, value):
     return []
 
 
+# How the screen shows Softly is listening: "glow" (the look, rising inside
+# the window) or "rim" (a thin ink line round the screen edge).
+GLOW_STYLES = ("glow", "rim")
+
+
 def glow_state():
     g = glow_settings()
     look = g.get("look")
     overrides = clean_glow_look(g.get("overrides"))
     return {"enabled": g.get("enabled", True) is not False,
+            "style": g.get("style") if g.get("style") in GLOW_STYLES else "glow",
             "look": look if isinstance(look, str) and GLOW_LOOK_RE.match(look) else "milk",
             "custom": bool(overrides),
             "overrides": overrides}
+
+
+def microphone():
+    """The default input's name, shortened for a settings row; "" when there is
+    none. Only the device name is read, never audio."""
+    code, default, _ = run(["pactl", "get-default-source"], timeout=3)
+    if code != 0 or not default or default.endswith(".monitor"):
+        return ""
+    code, out, _ = run(["pactl", "-f", "json", "list", "sources"], timeout=3)
+    try:
+        sources = json.loads(out) if code == 0 else []
+    except ValueError:
+        sources = []
+    for s in sources:
+        if isinstance(s, dict) and s.get("name") == default:
+            desc = str(s.get("description") or "")
+            if default.startswith("alsa_input.pci-"):
+                return "Built-in microphone"
+            return re.sub(r"\s+(Analog|Digital)\s+(Stereo|Mono)$", "", desc).strip() or "Microphone"
+    return "Microphone"
+
+
+def service(action):
+    """Start or stop the Voxtype daemon for this session (not at login)."""
+    code, _, err = run(["systemctl", "--user", action, "voxtype"], timeout=30)
+    return [] if code == 0 else [err or "Could not " + action + " Voxtype."]
 
 
 def run(cmd, timeout=10):
@@ -999,6 +1031,7 @@ def state(errors=None):
         "dictationMode": dictation_mode(),
         "omarchyDictation": omarchy_dictation_info(),
         "glow": glow_state(),
+        "microphone": microphone(),
     }
 
 
@@ -1088,6 +1121,15 @@ def main(argv):
             save_glow(g)
         else:
             errors = ["Unknown glow look: " + argv[3]]
+    elif cmd == "glow" and len(argv) == 4 and argv[2] == "style":
+        if argv[3] in GLOW_STYLES:
+            g = glow_settings()
+            g["style"] = argv[3]
+            save_glow(g)
+        else:
+            errors = ["Unknown glow style: " + argv[3]]
+    elif cmd == "service" and len(argv) == 3 and argv[2] in ("start", "stop"):
+        errors = service(argv[2])
     elif cmd == "glow" and len(argv) == 5 and argv[2] == "set":
         errors = glow_tune(argv[3], argv[4])
     elif cmd == "glow" and len(argv) == 3 and argv[2] == "import":

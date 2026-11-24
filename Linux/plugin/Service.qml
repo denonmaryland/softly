@@ -65,6 +65,36 @@ Item {
     property bool pillEnabled: true
     property bool glowEnabled: true
     property string dictationMode: "softly"
+    // "glow" lights the window; "rim" draws a thin ink line round the screen.
+    property string glowStyle: "glow"
+
+    // Solid Glass (optional): when ~/.local/state/omarchy-solid-glass/tokens.json
+    // says the material is on, the pill is drawn as a flat glass capsule with
+    // the material's own colours. Without that file Softly looks as it always did.
+    property var sg: ({})
+    readonly property bool glass: sg.enabled === true
+    readonly property bool glassLight: sg.mode === "light"
+    function tok(name, fallback) { return typeof sg[name] === "string" && sg[name] !== "" ? sg[name] : fallback }
+    FileView {
+        path: Quickshell.env("HOME") + "/.local/state/omarchy-solid-glass/tokens.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { try { const t = JSON.parse(text()); root.sg = t && t.version === 1 ? t : ({}) } catch (e) { root.sg = ({}) } }
+        onLoadFailed: root.sg = ({})
+    }
+    // The key Softly's Hyprland module binds (first line of softly.lua), for the
+    // pill's "Tap Right Alt to finish" line.
+    property string hotkey: ""
+    readonly property string hotkeyLabel: ({ "Alt_R": "Right Alt", "Alt_L": "Left Alt", "Super_R": "Right Super", "Control_R": "Right Ctrl", "Shift_R": "Right Shift" })[hotkey] || hotkey
+    FileView {
+        path: ((Quickshell.env("XDG_CONFIG_HOME") || "").startsWith("/") ? Quickshell.env("XDG_CONFIG_HOME") : Quickshell.env("HOME") + "/.config") + "/hypr/softly.lua"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: { const m = /^-- softly-hotkey: (.+)$/m.exec(text()); root.hotkey = m ? m[1].trim() : "" }
+        onLoadFailed: root.hotkey = ""
+    }
     function applySettings(text) {
         try {
             const s = JSON.parse(text)
@@ -75,6 +105,7 @@ Item {
             const g = s.glow && typeof s.glow === "object" ? s.glow : {}
             root.glowEnabled = g.enabled !== false
             root.glowConfig = g
+            root.glowStyle = g.style === "rim" ? "rim" : "glow"
             root.dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
         } catch (e) {}
     }
@@ -130,6 +161,8 @@ Item {
         active: root.ownListening || root.starting || root.otherRecording
         rms: root.ownListening ? root.rms : root.otherRms
         config: root.glowConfig
+        style: root.glowStyle
+        ink: root.glass ? root.tok("primary", "#ebebeb") : Commons.Color.foreground
     }
     FileView {
         path: root.settingsPath
@@ -357,7 +390,7 @@ Item {
                 processingMix: root.processingMix, completionMix: root.completionMix, glyph: glyph.shape,
                 previewing: root.previewing, panelVisible: root.pillLive, starting: root.starting, pressedAt: root.pressedAt, glowOnset: glowItem.onset, soundsEnabled: root.soundsEnabled, tapToStart: root.tapToStart, pillTheme: root.pillTheme, elapsed: root.elapsed, rms: root.rms,
                 background: root.background.toString(), accent: root.accent.toString(),
-                glowEnabled: root.glowEnabled, glowLook: root.glowConfig.look || "milk", otherBackend: root.watchOther ? root.omarchyBackend : "", otherRecording: root.otherRecording})
+                glowEnabled: root.glowEnabled, glowStyle: root.glowStyle, glass: root.glass, glowLook: root.glowConfig.look || "milk", otherBackend: root.watchOther ? root.omarchyBackend : "", otherRecording: root.otherRecording})
         }
     }
     Timer { id: previewProcessing; interval: 3200; onTriggered: { if (root.previewing) root.displayState = "transcribing" } }
@@ -370,19 +403,20 @@ Item {
         // idle: a fresh surface (and Hyprland's layer fade) made every start stutter.
         visible: root.pillEnabled
         anchors { bottom: true }
-        margins { bottom: 14 }
-        implicitWidth: 189
-        implicitHeight: 64
+        margins { bottom: root.glass ? 30 : 14 }
+        implicitWidth: root.glass ? 300 : 189
+        implicitHeight: root.glass ? 104 : 64
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "softly"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-        Region { id: clockRegion; item: clockArea }
+        Region { id: clockRegion; item: root.glass ? glassClose : clockArea }
         Region { id: noRegion }
         mask: root.pillLive ? clockRegion : noRegion
         Item {
             id: motionSurface
+            visible: !root.glass
             width: 189; height: 64
             anchors.centerIn: parent
             anchors.verticalCenterOffset: 4 * (1 - root.presence)
@@ -575,6 +609,192 @@ Item {
                         enabled: root.showing && root.contentPresence > 0.9
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root.cancelNow()
+                    }
+                }
+            }
+        }
+        // ---------- Solid Glass pill (Paper "T2 · Dictation on the desktop") ----------
+        // A flat capsule: status dot, waveform, mono timer and a round close
+        // button, with the key hint under it. The Omarchy style takes the
+        // material's colours; a fixed style keeps its own on the same shape.
+        Item {
+            id: glassSurface
+            visible: root.glass
+            width: 300; height: 104
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 4 * (1 - root.presence)
+            opacity: root.surfaceOpacity
+            layer.enabled: visible && root.pillLive
+            layer.smooth: true
+            transform: Scale {
+                origin.x: 150; origin.y: 46
+                xScale: 0.96 + 0.04 * root.presence
+                yScale: xScale
+            }
+            readonly property bool own: root.pillTheme === "omarchy"
+            readonly property bool light: own ? root.glassLight : root.lightTheme
+            readonly property color face: own ? (light ? "#f9fafc" : "#242424") : root.background
+            readonly property color ink: own ? root.tok("primary", "#ebebeb") : root.foreground
+            readonly property color text: own ? root.tok("foreground", "#fafafa") : root.foreground
+            readonly property color soft: Qt.tint(face, Qt.alpha(text, light ? 0.86 : 0.84))
+            readonly property color faint: Qt.tint(face, Qt.alpha(text, light ? 0.55 : 0.53))
+            readonly property color tone: light ? "#292e38" : "#ffffff"
+            readonly property color dot: root.displayState === "complete" ? root.tok("done", "#449df0")
+                : own ? root.tok("brand", "#54d2a4") : root.accent
+            readonly property string glyphShape: root.displayState === "complete" ? "check"
+                : root.displayState === "transcribing" ? "more" : "cross"
+            readonly property string keyName: root.hotkeyLabel || "the key"
+            readonly property var hint: root.displayState === "preview" ? ["Silent preview", "", ""]
+                : root.displayState === "transcribing" ? ["Turning speech into text", "", ""]
+                : root.displayState === "complete" ? ["Done", "", ""]
+                : root.dictationMode === "omarchy" ? ["Press", "Esc", "to cancel"]
+                : root.held && !root.locked ? ["Release", keyName, "to finish"]
+                : ["Tap", keyName, "to finish"]
+
+            Item {
+                id: glassPill
+                x: 27; y: 24
+                width: 246; height: 44
+                RectangularShadow {
+                    anchors.fill: parent
+                    offset: Qt.vector2d(0, 18)
+                    radius: 22; blur: 44; spread: -14
+                    color: glassSurface.light ? "#2e1f2d4c" : "#a6000000"
+                }
+                RectangularShadow {
+                    anchors.fill: parent
+                    offset: Qt.vector2d(0, 2)
+                    radius: 22; blur: 4
+                    color: glassSurface.light ? "#1a1f2d4c" : "#4d000000"
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 22
+                    color: glassSurface.face
+                    border.width: 1
+                    border.color: Qt.alpha(glassSurface.tone, glassSurface.light ? 0.14 : 0.14)
+                }
+                // The lit top line.
+                Rectangle {
+                    x: 16; y: 1; width: parent.width - 32; height: 1
+                    color: Qt.alpha(glassSurface.light ? "#ffffff" : "#ffffff", glassSurface.light ? 0.9 : 0.12)
+                }
+                Rectangle {
+                    x: 16; width: 7; height: 7; radius: 3.5
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: glassSurface.dot
+                    opacity: root.contentPresence * (root.displayState === "transcribing" ? 0.55 + 0.45 * Math.abs(Math.sin(root.phase * 3)) : 1)
+                }
+                Item {
+                    id: glassWave
+                    x: 35; width: 110; height: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    opacity: root.contentPresence
+                    Repeater {
+                        model: 19
+                        Rectangle {
+                            required property int index
+                            readonly property real fromCentre: Math.abs(index - 9) / 9
+                            readonly property real taper: 1 - 0.55 * fromCentre
+                            readonly property real liveActivity: (root.shown[index] || 0) * taper
+                            readonly property real processingActivity: 0.15 + 0.32 * (0.5 + 0.5 * Math.sin(root.phase * 6 - index * 0.55))
+                            readonly property real activity: (liveActivity * (1 - root.processingMix)
+                                + processingActivity * root.processingMix) * (1 - root.completionMix)
+                            readonly property real home: 1 + index * (107 / 18)
+                            x: home + (55 - home) * root.completionMix - 1.3
+                            width: 2.6
+                            height: 3 + Math.min(1, activity) * 21
+                            anchors.verticalCenter: parent.verticalCenter
+                            radius: 1.3
+                            color: glassSurface.ink
+                            opacity: (1 - 0.45 * root.processingMix) * (1 - root.ramp(0.35, 0.9, root.completionMix))
+                        }
+                    }
+                }
+                Text {
+                    x: 157
+                    anchors.verticalCenter: parent.verticalCenter
+                    opacity: root.contentPresence
+                    text: root.clock(root.elapsed)
+                    color: root.displayState === "transcribing" ? glassSurface.faint : glassSurface.text
+                    font.family: "Geist Mono"; font.pixelSize: 13; font.weight: Font.Medium
+                    font.features: { "tnum": 1 }
+                }
+                // Close: cancels while listening or transcribing.
+                Item {
+                    id: glassClose
+                    x: parent.width - 8 - 28; width: 28; height: 28
+                    anchors.verticalCenter: parent.verticalCenter
+                    opacity: root.contentPresence
+                    scale: glassMouse.pressed ? 0.94 : 1
+                    Rectangle {
+                        anchors.fill: parent; radius: 14
+                        color: Qt.alpha(glassSurface.tone, glassMouse.containsMouse ? (glassSurface.light ? 0.13 : 0.11) : (glassSurface.light ? 0.09 : 0.07))
+                        border.width: 1
+                        border.color: Qt.alpha(glassSurface.tone, glassSurface.light ? 0.12 : 0.11)
+                    }
+                    Item {
+                        id: glassGlyph
+                        readonly property real unit: 0.75
+                        width: 14 * unit; height: 14 * unit
+                        anchors.centerIn: parent
+                        layer.enabled: root.pillLive
+                        layer.smooth: true
+                        Repeater {
+                            model: 3
+                            Rectangle {
+                                required property int index
+                                readonly property var target: root.glyphShapes[glassSurface.glyphShape][index]
+                                property real x1: target[0]
+                                property real y1: target[1]
+                                property real x2: target[2]
+                                property real y2: target[3]
+                                property real ink: target[4]
+                                property real stroke: glassSurface.glyphShape === "more" ? 2.6 : 1.7
+                                Behavior on x1 { enabled: root.pillLive; Morph {} }
+                                Behavior on y1 { enabled: root.pillLive; Morph {} }
+                                Behavior on x2 { enabled: root.pillLive; Morph {} }
+                                Behavior on y2 { enabled: root.pillLive; Morph {} }
+                                Behavior on ink { enabled: root.pillLive; Morph {} }
+                                Behavior on stroke { enabled: root.pillLive; Morph {} }
+                                width: Math.hypot(x2 - x1, y2 - y1) * glassGlyph.unit + stroke
+                                height: stroke; radius: stroke / 2
+                                x: (x1 + x2) / 2 * glassGlyph.unit - width / 2
+                                y: (y1 + y2) / 2 * glassGlyph.unit - height / 2
+                                rotation: Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI
+                                antialiasing: true
+                                opacity: ink
+                                color: glassSurface.soft
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: glassMouse
+                        anchors.fill: parent; hoverEnabled: true
+                        enabled: root.glass && root.showing && root.contentPresence > 0.9 && root.displayState !== "complete"
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.cancelNow()
+                    }
+                }
+            }
+            // Under the pill: what ends this dictation.
+            Row {
+                y: glassPill.y + glassPill.height + 10
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+                opacity: root.contentPresence
+                Repeater {
+                    model: glassSurface.hint
+                    Text {
+                        required property string modelData
+                        required property int index
+                        visible: modelData !== ""
+                        text: modelData
+                        color: index === 1 ? glassSurface.soft : glassSurface.faint
+                        font.family: index === 1 ? "Geist Mono" : "Geist"
+                        font.pixelSize: index === 1 ? 11 : 12
+                        height: 16
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
             }
