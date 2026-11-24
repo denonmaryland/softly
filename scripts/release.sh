@@ -10,6 +10,11 @@ v=${1:?usage: scripts/release.sh X.Y.Z}
 [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be X.Y.Z" >&2; exit 2; }
 [[ -z $(git status --porcelain) ]] || { echo "commit or stash changes first" >&2; exit 2; }
 
+# Test before anything is committed or tagged, so a broken build never gets a tag.
+python3 -m unittest discover -s Linux/tests
+if command -v swift >/dev/null; then swift test; else echo "swift not found: Mac tests run in CI only" >&2; fi
+if [[ -n $(dotnet --list-sdks 2>/dev/null) ]]; then dotnet test Windows/Softly.Core.Tests; else echo "no .NET SDK here: Windows tests run in CI only" >&2; fi
+
 echo "$v" > VERSION
 # Mac: CFBundleShortVersionString and CFBundleVersion
 python3 - "$v" <<'PY'

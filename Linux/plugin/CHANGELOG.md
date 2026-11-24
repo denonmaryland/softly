@@ -2,6 +2,11 @@
 
 ## 0.6.0
 
+- Tidied: a compiled Python cache file no longer ships with the plugin, and
+  the README now lists every file Softly writes (the `softly-fix` helper, the
+  Parakeet service drop-in, downloaded models), what removal leaves behind,
+  and that picking a new speech model downloads it.
+
 - Fixed: long dictations no longer pick up phantom sentences such as "Thanks
   for watching!" or repeated words. Voxtype's transcribe-while-you-talk
   (on since 0.3.0) decoded each ~15 s piece alone and invented text for quiet

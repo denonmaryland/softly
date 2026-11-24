@@ -140,6 +140,9 @@ To use Omarchy's keys instead, open the panel's **Voice** tab and pick **Omarchy
 | `~/.config/voxtype/config.toml` | output settings, on Set up (backed up) |
 | `~/.config/hypr/softly.lua`, one line in `hyprland.lua` | the key binding, on Set up (backed up) |
 | `~/.local/bin/softly-paste` | the paste helper, on Set up |
+| `~/.local/bin/softly-fix` | applies your fix rules to each transcript, on Set up |
+| `~/.config/systemd/user/voxtype.service.d/30-softly-engine.conf` | only when you pick Parakeet: points your `voxtype` service at its ONNX build |
+| `~/.local/share/voxtype/models/` | speech models you download from the panel |
 
 </details>
 
@@ -147,7 +150,7 @@ To use Omarchy's keys instead, open the panel's **Voice** tab and pick **Omarchy
 <summary><strong>Dependencies</strong></summary>
 <br>
 
-**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`, and PipeWire's `pw-record`, run only while the glow follows a Superwhisper recording (see [A second microphone stream](#a-second-microphone-stream-in-one-setup-only)). No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you press **Check for updates**, which reads the latest release tag on GitHub; updates install through `omarchy plugin update`.
+**Voxtype**, the dictation daemon and its Whisper model. The plugin never installs it, only checks that it is there. On Omarchy 4.0 install it from **Install › AI › Dictation**; on Omarchy 4.5, where a fresh install defaults to Superwhisper, pick **Setup › Defaults › Dictation › Voxtype**. The rest is part of a stock Omarchy install: `wl-clipboard`, `jq`, `hyprctl`, `python3`, and PipeWire's `pw-record`, run only while the glow follows a Superwhisper recording (see [A second microphone stream](#a-second-microphone-stream-in-one-setup-only)). No sudo or pkexec is required. The only service it touches is your own user-level `voxtype` service, restarted after a vocabulary change or Set up. Network access happens only when you ask for it: **Check for updates** reads the latest release tag on GitHub, and picking a speech model you don't have yet downloads it from huggingface.co. Updates install through `omarchy plugin update`.
 
 </details>
 
@@ -161,7 +164,7 @@ On the panel's Recent tab, **Remove Softly's setup from this machine** undoes th
 omarchy plugin remove io.github.denonmaryland.softly
 ```
 
-Your vocabulary stays in Voxtype's config. The sounds setting lives in `~/.config/omarchy/softly.json` and can be deleted.
+Your vocabulary stays in Voxtype's config. Left behind, and safe to delete: your settings in `~/.config/omarchy/softly.json`, the backups Softly made (`*.bak.<time>-softly` next to `hyprland.lua` and Voxtype's `config.toml`), and any speech models in `~/.local/share/voxtype/models/`.
 
 </details>
 
