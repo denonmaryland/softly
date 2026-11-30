@@ -519,16 +519,24 @@ class NothingKept(unittest.TestCase):
         rec = rig.start_recording()
         self.assertTrue(until(lambda: sum(1 for l in rig.lines if "rms" in l) >= 5))
 
-        # While it records, the helper holds no file open: only pipes, its
-        # control-socket connection (when one is in flight) and /dev/null.
+        # While it records, the helper holds no file it could write audio to:
+        # only pipes, its control-socket connection (when one is in flight),
+        # /dev/null, and shared libraries opened read-only (some libffi
+        # builds, such as Ubuntu's, keep their own .so open for ctypes).
         helper = rig.proc.pid
         for _ in range(20):
             for fd in os.listdir("/proc/%d/fd" % helper):
                 try:
                     target = os.readlink("/proc/%d/fd/%s" % (helper, fd))
-                except OSError:
+                    if target.startswith(("pipe:", "socket:")) or target == "/dev/null":
+                        continue
+                    with open("/proc/%d/fdinfo/%s" % (helper, fd)) as f:
+                        flags = int(next(l for l in f if l.startswith("flags:")).split()[1], 8)
+                except (OSError, StopIteration):
                     continue  # closed between listing and reading
-                self.assertTrue(target.startswith(("pipe:", "socket:")) or target == "/dev/null",
+                library = os.path.basename(target).split(".so")[0] != os.path.basename(target) \
+                    and target.startswith(("/usr/lib", "/lib"))
+                self.assertTrue(library and flags & os.O_ACCMODE == os.O_RDONLY,
                                 "the helper has %s open" % target)
             time.sleep(0.01)
         # The recorder's output is a pipe, and the helper is its only reader.
