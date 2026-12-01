@@ -32,8 +32,18 @@ def code(text):
 class SoftlyModeTests(unittest.TestCase):
     def test_takes_omarchy_45_keys_back_before_its_own_binds(self):
         lines = code(control.render_module("Alt_R", "softly"))
-        self.assertEqual(lines[:4], ["if o.dictation_installed then", 'hl.unbind("ALT + SPACE")', 'hl.unbind("ALT + Alt_R")', "end"])
-        self.assertEqual(lines[4:6], [PRESS, RELEASE])
+        self.assertEqual(lines[:3], ["if o.dictation_installed then", 'hl.unbind("ALT + SPACE")', 'hl.unbind("ALT + Alt_R")'])
+        press = lines.index(PRESS)
+        self.assertEqual(lines[press - 1:press + 2], ["end", PRESS, RELEASE])
+
+    def test_takes_omarchy_46_altgr_key_back_only_when_omarchy_bound_it(self):
+        # 4.6 binds ISO_Level3_Shift to hold-to-talk on AltGr layouts
+        # (default.hypr.keyboard.altgr()); the unbind is guarded by that check.
+        lines = code(control.render_module("Alt_R", "softly"))
+        guard = next(i for i, l in enumerate(lines) if l.startswith("if ok and"))
+        self.assertIn('pcall(require, "default.hypr.keyboard")', lines[guard - 1])
+        self.assertIn("keyboard.altgr()", lines[guard + 1])
+        self.assertEqual(lines[guard + 2:guard + 5], ['hl.unbind("ISO_Level3_Shift")', "end", "end"])
 
     def test_header_records_key_and_mode(self):
         text = control.render_module("Alt_R", "softly")

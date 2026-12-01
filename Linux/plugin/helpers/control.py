@@ -254,7 +254,9 @@ def module_mode():
 # Superwhisper), bound to Alt + Space (toggle) and Right Alt (hold), and its
 # update keeps F9 / Super + Ctrl + X in bindings.lua for people who dictated
 # before. Omarchy 4.0 has none of that and binds F9 / Super + Ctrl + X to
-# Voxtype directly. hl.unbind drops every bind made with the same key string
+# Voxtype directly. Omarchy 4.6 binds Super + Ctrl + X to its Agents panel, so
+# a Softly key set to it by hand takes that shortcut over; the panel never
+# offers it. hl.unbind drops every bind made with the same key string
 # (spaces and case aside), press and release halves alike, so these are the
 # exact strings Omarchy binds them with.
 OMARCHY_DICTATION_KEYS = ("ALT + SPACE", "ALT + Alt_R")
@@ -305,7 +307,7 @@ def key_id(keys):
 def softly_keys(hotkey):
     """Softly's own binds, after taking the key from an Omarchy dictation bind."""
     same = [k for k in OMARCHY_LEGACY_KEYS if key_id(k) == key_id(hotkey)]
-    lines = ['hl.unbind("%s")  -- Omarchy binds %s to its own dictation' % (same[0], same[0]) if same
+    lines = ['hl.unbind("%s")  -- Omarchy binds %s to its own dictation (4.6: the Agents panel)' % (same[0], same[0]) if same
              else "-- (Omarchy's F9 and Super + Ctrl + X dictation keys are left alone)"]
     # Hyprland hands the key straight to the shell (a global shortcut Softly
     # registers in Service.qml), so a press spawns no process: ~30-70 ms faster
@@ -329,7 +331,15 @@ def render_module(hotkey, mode="softly"):
         keys = ["-- Omarchy 4.5 binds Alt + Space and Right Alt to its own dictation, which would",
                 "-- start Voxtype a second time; Softly drives Voxtype itself, so it takes them",
                 "-- back. Omarchy 4.0 has no o.dictation_installed and skips this.",
-                "if o.dictation_installed then"] + ['  hl.unbind("%s")' % k for k in OMARCHY_DICTATION_KEYS] + ["end"] + softly_keys(hotkey)
+                "if o.dictation_installed then"] + ['  hl.unbind("%s")' % k for k in OMARCHY_DICTATION_KEYS] + [
+                "  -- Omarchy 4.6 also holds Right Alt as ISO_Level3_Shift where an AltGr layout",
+                "  -- leads (default.hypr.keyboard, absent before 4.6); only then is it Omarchy's.",
+                '  local ok, keyboard = pcall(require, "default.hypr.keyboard")',
+                "  if ok and type(keyboard) == \"table\" and type(keyboard.altgr) == \"function\"",
+                "      and o.dictation_installed() and keyboard.altgr() then",
+                '    hl.unbind("ISO_Level3_Shift")',
+                "  end",
+                "end"] + softly_keys(hotkey)
     return (text.replace("@HOTKEY@", hotkey).replace("@MODE@", mode)
             .replace("@SUMMARY@", summary).replace("@KEYS@", "\n".join(keys)))
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Omarchy 4.6: on keyboard layouts where Right Alt is AltGr (it types extra
+  characters), 4.6 also binds Right Alt as `ISO_Level3_Shift` to hold-to-talk
+  dictation. Softly now switches that one off too, so Omarchy's dictation and
+  Softly's don't both start. It does so only when Omarchy really bound it.
+  It changes nothing on 4.5 or 4.0, though the panel offers Update once to
+  rewrite the module.
+- Omarchy 4.6 binds Super + Ctrl + X to its Agents panel. The panel never offers
+  that key; a Softly key set to it by hand still takes the shortcut over, and
+  the generated module now says so.
+
 ## 0.6.0
 
 - Tidied: a compiled Python cache file no longer ships with the plugin, and
