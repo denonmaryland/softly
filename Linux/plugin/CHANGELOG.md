@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Omarchy 4.6: on keyboard layouts where Right Alt is AltGr (it types extra
   characters), 4.6 also binds Right Alt as `ISO_Level3_Shift` to hold-to-talk
@@ -11,6 +11,8 @@
 - Omarchy 4.6 binds Super + Ctrl + X to its Agents panel. The panel never offers
   that key; a Softly key set to it by hand still takes the shortcut over, and
   the generated module now says so.
+- Tidied: a compiled Python cache file that slipped back into the plugin
+  repo is gone, and cache files are now ignored so they can't ship again.
 
 ## 0.6.0
 
