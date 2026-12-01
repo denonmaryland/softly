@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.denonmaryland.softly",
   "name": "Softly",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": "denonmaryland",
   "description": "Tap a key, speak, tap again: local Whisper dictation through Voxtype with a quiet backlit pill and a recording glow, plus a bar panel for glow looks, sounds, vocabulary, recent transcripts and status.",
   "kinds": [
