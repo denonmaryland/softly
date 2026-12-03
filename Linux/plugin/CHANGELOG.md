@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.2
+
+- Backups Softly makes of `hyprland.lua` and Voxtype's config are now
+  private (0600) from the moment they're created, and only take the
+  original file's permissions once they're filled. Before, a backup of a
+  private config was briefly readable by others while it was being copied
+  (omacom/omarchy-plugin-marketplace#13604). Two backups in the same second
+  no longer overwrite each other.
+
 ## 0.6.1
 
 - Omarchy 4.6: on keyboard layouts where Right Alt is AltGr (it types extra

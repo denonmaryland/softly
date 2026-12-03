@@ -203,8 +203,31 @@ HOTKEY_RE = re.compile(r"^[A-Za-z0-9_]+( *\+ *[A-Za-z0-9_]+)*$")
 
 
 def backup(path):
-    if os.path.exists(path):
-        shutil.copy2(path, "%s.bak.%s-softly" % (path, time.strftime("%Y%m%d-%H%M%S")))
+    """Copy path to path.bak.<time>-softly. The copy is created private (0600,
+    O_EXCL) and filled before it gets the original's permissions and times,
+    so a private config is never readable by others, even for a moment."""
+    if not os.path.exists(path):
+        return
+    stamp = "%s.bak.%s" % (path, time.strftime("%Y%m%d-%H%M%S"))
+    for n in range(100):
+        dest = stamp + ("-%d" % n if n else "") + "-softly"
+        try:
+            fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise FileExistsError(stamp + "-softly")
+    try:
+        with os.fdopen(fd, "wb") as out, open(path, "rb") as src:
+            shutil.copyfileobj(src, out)
+        shutil.copystat(path, dest)
+    except BaseException:
+        try:
+            os.unlink(dest)
+        except OSError:
+            pass
+        raise
 
 
 def atomic_write(path, text, mode=0o644):
