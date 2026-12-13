@@ -1,6 +1,6 @@
 // Vendored from Hex (MIT, Copyright (c) 2026 Christopher Langton),
 // https://github.com/anomalyco/hex ios/HEXMobile/CleanupV3/CleanupV3Engine.swift at a094b85ec4.
-// Unchanged unless marked SOFTLY.
+// Unchanged unless marked SOFTLY; DictationEngine is renamed HexDictationEngine.
 import CoreML
 import Foundation
 
@@ -42,7 +42,7 @@ nonisolated protocol CleanupV3Cleaning: Sendable {
     func unload()
     func clean(
         _ text: String,
-        engine: DictationEngine,
+        engine: HexDictationEngine,
         style: DictationStyle,
         protectedTerms: [String]
     ) async -> String?
@@ -174,7 +174,7 @@ nonisolated final class CleanupV3Engine: CleanupV3Cleaning, @unchecked Sendable 
 
     func clean(
         _ text: String,
-        engine: DictationEngine = .undecided,
+        engine: HexDictationEngine = .undecided,
         style: DictationStyle = .polished,
         protectedTerms: [String] = []
     ) async -> String? {
@@ -191,7 +191,7 @@ nonisolated final class CleanupV3Engine: CleanupV3Cleaning, @unchecked Sendable 
 
     func clean(
         _ text: String,
-        engine: DictationEngine = .undecided,
+        engine: HexDictationEngine = .undecided,
         style: DictationStyle = .polished,
         protectedTerms: [String] = [],
         within budget: TimeInterval

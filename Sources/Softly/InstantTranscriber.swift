@@ -163,7 +163,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
     /// answers within its budget (350 ms, more for long text), what Parakeet
     /// heard otherwise. Vocabulary words are protected from deletion.
     static func cleanedUp(_ heard: String) async -> String {
-        guard let cleaned = await CleanupV3Engine.shared.clean(heard, engine: .parakeetV2, style: .polished,
+        guard let cleaned = await CleanupV3Engine.shared.clean(heard, engine: HexDictationEngine.parakeetV2, style: .polished,
                                                                protectedTerms: Settings.vocabulary) else { return heard }
         return finished(cleaned) ?? heard
     }

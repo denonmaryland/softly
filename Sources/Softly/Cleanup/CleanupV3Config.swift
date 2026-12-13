@@ -1,6 +1,6 @@
 // Vendored from Hex (MIT, Copyright (c) 2026 Christopher Langton),
 // https://github.com/anomalyco/hex ios/HEXMobile/CleanupV3/CleanupV3Config.swift at a094b85ec4.
-// Unchanged unless marked SOFTLY.
+// Unchanged unless marked SOFTLY; DictationEngine is renamed HexDictationEngine.
 import Foundation
 
 /// ASR family policy for schema-3 decoding (`src/dictation/cleanup/v2/v3/config.rs`).
@@ -9,7 +9,7 @@ nonisolated enum CleanupV3Asr: String, CaseIterable, Equatable, Sendable {
     case parakeet
     case apple
 
-    init(engine: DictationEngine) {
+    init(engine: HexDictationEngine) {
         switch engine {
         case .appleSpeech, .onDeviceRecognizer:
             self = .apple
