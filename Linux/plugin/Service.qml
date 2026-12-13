@@ -183,11 +183,14 @@ Item {
         if (showing) {
             departure.stop()
             arrival.restart()
+            closeCued = false
             if (!silentCycle) playCue("open")
         } else {
             arrival.stop()
             departure.restart()
-            if (!silentCycle) playCue("close")
+            // Normally already played on the key press that ended listening.
+            if (!silentCycle && !closeCued) playCue("close")
+            closeCued = false
         }
     }
     ParallelAnimation {
@@ -207,12 +210,24 @@ Item {
         NumberAnimation { target: root; property: "surfaceOpacity"; to: 0; duration: 150; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
         NumberAnimation { target: root; property: "contentPresence"; to: 0; duration: 100; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
     }
-    function playCue(which) {
-        if (!soundsEnabled || cue.running) return
-        cue.command = ["pw-play", Qt.resolvedUrl("sounds/" + which + ".wav").toString().replace("file://", "")]
-        cue.running = true
+    // The closing sound belongs to the key press that stops listening, not to
+    // the pill leaving: that waits for the transcript, the paste and the ✓,
+    // which put the sound half a second or more after the press.
+    property bool closeCued: false
+    function cueClose() {
+        if (closeCued || silentCycle || !showing) return
+        closeCued = true
+        playCue("close")
     }
-    Process { id: cue }
+    function playCue(which) {
+        // One player per sound, so a quick stop is not swallowed by a start sound still playing.
+        const player = which === "open" ? openCue : closeCue
+        if (!soundsEnabled || player.running) return
+        player.command = ["pw-play", Qt.resolvedUrl("sounds/" + which + ".wav").toString().replace("file://", "")]
+        player.running = true
+    }
+    Process { id: openCue }
+    Process { id: closeCue }
     Timer {
         id: idleSettle; interval: 75
         onTriggered: {
@@ -249,6 +264,7 @@ Item {
         locked = controller.locked
         held = controller.held
         if (actions.indexOf("start") >= 0) { pressedAt = Date.now(); starting = true; startingTimeout.restart(); beginSession() }
+        if (actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) cueClose()
         if (event === "reset" || actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) {
             // A start that Voxtype never confirmed (or refused) leaves gracefully.
             if (starting && daemon === "idle" && showing && !previewing) idleSettle.restart()

@@ -36,6 +36,9 @@ final class DictationEngine {
     private var chunkInFlight = false
     /// Bumped on every start/cancel so stale timers and results are ignored.
     private var session = 0
+    /// The closing sound plays on the key press that stops listening; the pill
+    /// leaves only after the transcript, the paste and the ✓, too late for it.
+    private var closePlayed = false
 
     init(pill: PillModel) {
         self.pill = pill
@@ -144,6 +147,7 @@ final class DictationEngine {
         }
         session += 1
         state = .recording
+        closePlayed = false
         pill.beginSession()
         Sounds.playOpen()
         MediaPauser.shared.pause()
@@ -215,6 +219,8 @@ final class DictationEngine {
         chunkTimer?.invalidate()
         feedTimer?.invalidate()
         let (samples, peak) = recorder.stop()
+        Sounds.playClose()
+        closePlayed = true
         MediaPauser.shared.resume()
         state = .transcribing
         _ = controller.send(.reset, now: PillModel.now, state: state)
@@ -321,7 +327,8 @@ final class DictationEngine {
         guard pill.showing else { return }
         let wasPreview = pill.previewing
         pill.hide()
-        if !silent && !wasPreview { Sounds.playClose() }
+        if !silent && !wasPreview && !closePlayed { Sounds.playClose() }
+        closePlayed = false
     }
 
     private func scheduled(_ seconds: Double, _ body: @escaping @MainActor () -> Void) -> Timer {
