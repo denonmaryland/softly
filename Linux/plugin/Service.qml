@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Services.Mpris
 import QtQuick.Effects
 import qs.Commons as Commons
 import "Controller.js" as Keys
@@ -51,6 +52,7 @@ Item {
     property bool outputReady: false
     property bool silentCycle: false
     property bool soundsEnabled: true
+    property bool pauseMediaEnabled: true
     // Pill style id from Themes.js; "omarchy" follows the desktop theme.
     property string pillTheme: "omarchy"
     // "Tap to start and stop"; off is hold-only.
@@ -103,6 +105,7 @@ Item {
         try {
             const s = JSON.parse(text)
             root.soundsEnabled = s.sounds !== false
+            root.pauseMediaEnabled = s.pauseMedia !== false
             root.tapToStart = s.tapToStart !== false
             root.pillTheme = typeof s.pillTheme === "string" ? s.pillTheme : "omarchy"
             root.pillEnabled = s.pill !== false
@@ -210,6 +213,30 @@ Item {
         NumberAnimation { target: root; property: "surfaceOpacity"; to: 0; duration: 150; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
         NumberAnimation { target: root; property: "contentPresence"; to: 0; duration: 100; easing.type: Easing.BezierSpline; easing.bezierCurve: root.easeOut }
     }
+    // Music and videos pause while you talk (any MPRIS player: Spotify,
+    // browsers, mpv) and pick up again when you stop. Only what Softly paused
+    // resumes, so something you had paused yourself stays paused.
+    property var pausedPlayers: []
+    function pauseMedia() {
+        if (!pauseMediaEnabled || pausedPlayers.length) return
+        const paused = []
+        for (const player of (Mpris.players ? Mpris.players.values : [])) {
+            if (!player || !player.isPlaying) continue
+            if (player.canPause) player.pause()
+            else if (player.canTogglePlaying) player.togglePlaying()
+            else continue
+            paused.push(player)
+        }
+        pausedPlayers = paused
+    }
+    function resumeMedia() {
+        const paused = pausedPlayers
+        pausedPlayers = []
+        for (const player of paused) {
+            try { if (player && !player.isPlaying && player.canPlay) player.play() } catch (e) {}
+        }
+    }
+
     // The closing sound belongs to the key press that stops listening, not to
     // the pill leaving: that waits for the transcript, the paste and the ✓,
     // which put the sound half a second or more after the press.
@@ -263,8 +290,8 @@ Item {
         const actions = controller.send(event, Date.now(), daemon)
         locked = controller.locked
         held = controller.held
-        if (actions.indexOf("start") >= 0) { pressedAt = Date.now(); starting = true; startingTimeout.restart(); beginSession() }
-        if (actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) cueClose()
+        if (actions.indexOf("start") >= 0) { pressedAt = Date.now(); starting = true; startingTimeout.restart(); pauseMedia(); beginSession() }
+        if (actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) { cueClose(); resumeMedia() }
         if (event === "reset" || actions.indexOf("stop") >= 0 || actions.indexOf("cancel") >= 0) {
             // A start that Voxtype never confirmed (or refused) leaves gracefully.
             if (starting && daemon === "idle" && showing && !previewing) idleSettle.restart()
@@ -282,6 +309,8 @@ Item {
     function updateState(next) {
         const previous = daemon
         daemon = next
+        // However listening ended (a refused start, a watchdog, a script), nothing stays paused.
+        if (next === "idle" && !starting) resumeMedia()
         if (next !== "idle") {
             if (previewing) stopPreview()
             displayState = next
@@ -389,6 +418,9 @@ Item {
         function press(): void { root.handle("press") }
         function release(): void { root.handle("release") }
         function toggle(): void { root.handle("toggle") }
+        // What dictation does to music and videos, without recording; returns how many players it holds.
+        function pauseMedia(): int { root.pauseMedia(); return root.pausedPlayers.length }
+        function resumeMedia(): void { root.resumeMedia() }
         function cancel(): void { root.cancelNow() }
         // Called only after the output helper has retained a new clipboard transcript.
         function complete(): void {

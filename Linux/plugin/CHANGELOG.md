@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Music and videos pause while you dictate and resume when you stop, with any
+  engine: Spotify, YouTube in the browser, mpv, anything that shows up as a
+  media player (MPRIS), through the shell, with no playerctl needed. Only what
+  Softly paused resumes. On by default; "Pause media while dictating" in
+  Voice settings turns it off. Instant had dropped Voxtype's pause_media.
+- The closing sound plays on the key press that stops listening, not when the
+  pill leaves after the paste.
 - Instant, a new speech model: Softly's own engine instead of Voxtype.
   NVIDIA Parakeet (Unified English 0.6B) through transcribe.cpp, decoded while
   you talk, with Silero VAD dropping silence and Vulkan when there is a GPU;

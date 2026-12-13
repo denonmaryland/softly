@@ -30,6 +30,7 @@ Panel {
 
   property bool loaded: false
   property bool sounds: true
+  property bool pauseMedia: true
   property string pillTheme: "omarchy"
   property bool tapToStart: true
   property bool pill: true
@@ -218,6 +219,7 @@ Panel {
       const s = JSON.parse(text)
       loaded = true
       sounds = s.sounds !== false
+      pauseMedia = s.pauseMedia !== false
       pillTheme = s.pillTheme || "omarchy"
       tapToStart = s.tapToStart !== false
       submitWord = s.submitWord === true
@@ -265,6 +267,11 @@ Panel {
     sounds = on
     message = ""
     send(["set", "sounds", on ? "true" : "false"])
+  }
+  function setPauseMedia(on) {
+    pauseMedia = on
+    message = ""
+    send(["set", "pause-media", on ? "true" : "false"])
   }
   function setTap(on) {
     tapToStart = on
@@ -1210,6 +1217,16 @@ Panel {
           focusRing: root.cursor === 0
           onToggled: root.setSounds(!root.sounds)
           onHoveredIn: root.cursor = 0
+        }
+
+
+        SwitchRow {
+          visible: root.page === "voice"
+          width: parent.width
+          title: "Pause media while dictating"
+          caption: "Music and videos pause when you start talking and resume when you stop"
+          checked: root.pauseMedia
+          onToggled: root.setPauseMedia(!root.pauseMedia)
         }
 
 
