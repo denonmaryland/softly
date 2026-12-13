@@ -27,7 +27,35 @@
   can load by URL. `control.py state` now reports the default microphone's
   name, and `control.py service start|stop` starts or stops Voxtype.
 
+## 0.6.2
+
+- Backups Softly makes of `hyprland.lua` and Voxtype's config are now
+  private (0600) from the moment they're created, and only take the
+  original file's permissions once they're filled. Before, a backup of a
+  private config was briefly readable by others while it was being copied
+  (omacom/omarchy-plugin-marketplace#13604). Two backups in the same second
+  no longer overwrite each other.
+
+## 0.6.1
+
+- Omarchy 4.6: on keyboard layouts where Right Alt is AltGr (it types extra
+  characters), 4.6 also binds Right Alt as `ISO_Level3_Shift` to hold-to-talk
+  dictation. Softly now switches that one off too, so Omarchy's dictation and
+  Softly's don't both start. It does so only when Omarchy really bound it.
+  It changes nothing on 4.5 or 4.0, though the panel offers Update once to
+  rewrite the module.
+- Omarchy 4.6 binds Super + Ctrl + X to its Agents panel. The panel never offers
+  that key; a Softly key set to it by hand still takes the shortcut over, and
+  the generated module now says so.
+- Tidied: a compiled Python cache file that slipped back into the plugin
+  repo is gone, and cache files are now ignored so they can't ship again.
+
 ## 0.6.0
+
+- Tidied: a compiled Python cache file no longer ships with the plugin, and
+  the README now lists every file Softly writes (the `softly-fix` helper, the
+  Parakeet service drop-in, downloaded models), what removal leaves behind,
+  and that picking a new speech model downloads it.
 
 - Fixed: long dictations no longer pick up phantom sentences such as "Thanks
   for watching!" or repeated words. Voxtype's transcribe-while-you-talk

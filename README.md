@@ -80,7 +80,7 @@ The shared logic is written once per language and tested the same way on each pl
 
 ## Updates
 
-Every copy checks GitHub Releases quietly a few hours apart and offers the new build in About (Mac and Windows) or the bar panel's Recent tab (Linux). To ship one: `scripts/release.sh X.Y.Z` bumps the version on all three platforms, tags, and pushes; GitHub Actions builds the Mac app, the Windows app and the Omarchy plugin, attaches them to the release, and publishes the plugin to its own repo.
+Every copy checks GitHub Releases quietly a few hours apart and offers the new build in About (Mac and Windows) or the bar panel's Recent tab (Linux). To ship one: `scripts/release.sh X.Y.Z` bumps the version on all three platforms, tags, and pushes; GitHub Actions builds the Mac app, the Windows app and the Omarchy plugin and attaches them to the release. The same script then pushes the plugin to its own repo, [omarchy-softly](https://github.com/denonmaryland/omarchy-softly).
 
 <br>
 
@@ -94,6 +94,13 @@ Windows 10 or 11, 64-bit. A GPU with Vulkan makes the Whisper models fast; witho
 4. Tap **Right Alt**, talk, and tap it again.
 
 Softly lives in the tray, not the taskbar. It adds itself to the Start menu on first run, so search for **Softly** to open its window again; launching it while it is already running brings the window forward.
+
+### Uninstall
+
+1. Right-click the tray icon and quit Softly.
+2. Delete the folder you unzipped it into.
+3. Delete the Start menu entry: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Softly.lnk`.
+4. Delete the speech models and log in `%LOCALAPPDATA%\Softly`, and the settings in `%APPDATA%\Softly`.
 
 Details and the build steps are in [Windows/README.md](Windows/README.md).
 
@@ -181,6 +188,13 @@ Softly --transcribe clip.wav    # Parakeet on a file, before and after vocabular
 #### Keeping permissions across rebuilds
 
 Release builds are ad-hoc signed with a designated requirement of just the bundle identifier, so Input Monitoring and Accessibility grants survive updates. Builds from before 0.2.1 were tied to one exact binary: after updating from one of those, the switches in System Settings still look on but are ignored. Remove Softly from both lists (or run `tccutil reset ListenEvent com.denon.Softly` and `tccutil reset Accessibility com.denon.Softly`), relaunch, and grant once more.
+
+### Uninstall
+
+1. Quit Softly from its menu-bar icon and drag **Softly** from Applications to the Trash.
+2. Delete the speech models: `~/Library/Application Support/Softly`. Parakeet's models are in FluidAudio's own cache.
+3. Remove Softly from **Microphone**, **Input Monitoring** and **Accessibility** under **System Settings → Privacy & Security**.
+4. Optional, to clear the saved settings: `defaults delete com.denon.Softly`.
 
 For local development you can instead sign with a certificate of your own: in Keychain Access, Certificate Assistant → Create a Certificate…, name it **Softly Local**, Identity Type *Self Signed Root*, Certificate Type *Code Signing*. `build-app.sh` uses it automatically when present.
 
