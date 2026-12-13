@@ -61,7 +61,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
                 }
                 if vad == nil { loadVad() }
                 // The cleanup model: downloaded once (~30 MB, checksummed) and warmed in the background.
-                if Settings.cleanUpSpeech { CleanupV3Engine.shared.prepare() }
+                if Settings.cleanUpSpeech { T3Cleanup.shared.prepare() }
                 completion(.ready)
             } catch {
                 NSLog("Softly Instant: model failed to load: \(error)")
@@ -163,8 +163,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
     /// answers within its budget (350 ms, more for long text), what Parakeet
     /// heard otherwise. Vocabulary words are protected from deletion.
     static func cleanedUp(_ heard: String) async -> String {
-        guard let cleaned = await CleanupV3Engine.shared.clean(heard, engine: HexDictationEngine.parakeetV2, style: .polished,
-                                                               protectedTerms: Settings.vocabulary) else { return heard }
+        guard let cleaned = await T3Cleanup.shared.clean(heard, terms: Settings.vocabulary) else { return heard }
         return finished(cleaned) ?? heard
     }
 

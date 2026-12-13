@@ -1,8 +1,7 @@
-// SOFTLY: the two Hex app types the cleanup engine names (Hex's
-// ios/HEXShared/HexDictationEngine.swift and its dictation style), reduced to
-// what the engine reads: Softly passes .parakeetV2 for Instant and .polished.
-// Hex calls the first DictationEngine; renamed HexDictationEngine here (and
-// where CleanupV3Config and CleanupV3Engine name it), since Softly has its own.
+// SOFTLY: the one Hex app type the vendored cleanup files name, from Hex's
+// ios/HEXShared/DictationEngine.swift, reduced to its cases. Hex calls it
+// DictationEngine; renamed HexDictationEngine here (and in CleanupV3Config),
+// since Softly has its own DictationEngine.
 import Foundation
 
 nonisolated enum HexDictationEngine: Equatable, Sendable {
@@ -12,9 +11,4 @@ nonisolated enum HexDictationEngine: Equatable, Sendable {
     case parakeetV2
     case parakeetUltra
     case cohereNano
-}
-
-nonisolated enum DictationStyle: Equatable, Sendable {
-    case polished
-    case casual
 }
