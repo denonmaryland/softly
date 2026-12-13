@@ -43,7 +43,7 @@ Scope {
     // current in the background; and presence eases in from rest instead of
     // jumping at full speed.
     onWantChanged: {
-        if (want) { onset = { want: Date.now(), visible: 0, full: 0, frames: [] }; refresh(); fadeOut.stop(); fadeIn.restart(); ignition.restart() }
+        if (want) { onset = { want: Date.now(), visible: 0, full: 0, frames: [], count: 0, worst: 0, slow: [] }; refresh(); fadeOut.stop(); fadeIn.restart(); ignition.restart() }
         else { fadeIn.stop(); ignition.stop(); kick = 0; fadeOut.restart() }
     }
     onLookChanged: refreshSoon.restart()
@@ -54,7 +54,11 @@ Scope {
     // bouncing. One curve for the glow and the pill so they read as one gesture.
     readonly property var easeOut: [0.23, 1, 0.32, 1, 1, 1]
     NumberAnimation { id: fadeIn; target: glow; property: "presence"; to: 1; duration: 210; easing.type: Easing.BezierSpline; easing.bezierCurve: glow.easeOut }
-    NumberAnimation { id: fadeOut; target: glow; property: "presence"; to: 0; duration: 170; easing.type: Easing.BezierSpline; easing.bezierCurve: glow.easeOut }
+    // The exit is the exception to "exits shorter than entrances": at 170 ms on
+    // the entrance curve the light was 90% gone within 60 ms and read as cut
+    // off. It now lingers a beat and dissolves evenly while the light sinks.
+    readonly property var dissolve: [0.4, 0, 0.2, 1, 1, 1]
+    NumberAnimation { id: fadeOut; target: glow; property: "presence"; to: 0; duration: 420; easing.type: Easing.BezierSpline; easing.bezierCurve: glow.dissolve }
     // The "I'm listening" bloom: on the key press the light swells up from the
     // edge before any voice arrives, then settles to its resting height.
     property real kick: 0
@@ -84,6 +88,14 @@ Scope {
     }
     function step(dt) {
         if (want && onset.frames.length < 30) onset.frames.push(Math.round(dt * 1000))
+        // Whole session, fade-out included: how many frames, the worst one, and
+        // when the slow ones (over 25 ms, a missed refresh at 60 Hz) happened.
+        if (onset.want && (want || presence > 0.001)) {
+            const ms = Math.round(dt * 1000)
+            onset.count = (onset.count || 0) + 1
+            if (ms > (onset.worst || 0)) onset.worst = ms
+            if (ms > 25 && onset.slow && onset.slow.length < 60) onset.slow.push([Date.now() - onset.want, ms])
+        }
         dt = Math.max(0, Math.min(0.05, dt))
         time += dt
         const target = want ? Math.min(1, Math.sqrt(Math.max(0, rms)) * 2.2) : 0
