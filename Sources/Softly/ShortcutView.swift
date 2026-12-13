@@ -54,7 +54,7 @@ struct ShortcutView: View {
                         .fixedSize()
                     }
                     .padding(.top, -14)
-                    GalleryRow(title: "Pause music", subtitle: "Music and Spotify pick up where they left off") {
+                    GalleryRow(title: "Pause music and video", subtitle: "Music, Spotify and browser videos pick up where they left off") {
                         GallerySwitch(label: "Pause music", isOn: $state.pauseMedia)
                     }
                     GalleryRow(title: "Sounds", subtitle: "A soft cue when recording starts and ends", divider: false) {

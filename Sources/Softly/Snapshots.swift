@@ -36,6 +36,10 @@ enum Snapshots {
 enum TranscribeCheck {
     static func runIfAsked() -> Bool {
         let args = CommandLine.arguments
+        if args.contains("--media-check") {
+            MediaPauser.shared.check()
+            return true
+        }
         guard let flag = args.firstIndex(of: "--transcribe"), flag + 1 < args.count else { return false }
         let url = URL(fileURLWithPath: args[flag + 1])
         if args.contains("--instant") { return instant(url) }

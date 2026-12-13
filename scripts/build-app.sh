@@ -39,6 +39,9 @@ fi
 cp -R "$TRANSCRIBE" "$APP/Contents/Frameworks/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Sounds/*.wav "$APP/Contents/Resources/"
+# Pauses browser video and any other Now Playing app while you dictate (MediaPauser).
+clang -dynamiclib -fobjc-arc -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Foundation \
+  Resources/NowPlaying/SoftlyNowPlaying.m -o "$APP/Contents/Resources/libSoftlyNowPlaying.dylib"
 # SwiftPM resource bundles (FluidAudio's) are found through Bundle.main.resourceURL.
 for bundle in "$BIN"/*.bundle; do
   [[ -d $bundle ]] && cp -R "$bundle" "$APP/Contents/Resources/"
@@ -46,6 +49,7 @@ done
 
 codesign --force --sign "$IDENTITY" "$APP/Contents/Frameworks/whisper.framework"
 codesign --force --sign "$IDENTITY" "$APP/Contents/Frameworks/CTranscribe.framework"
+codesign --force --sign "$IDENTITY" "$APP/Contents/Resources/libSoftlyNowPlaying.dylib"
 if [[ $IDENTITY == "-" ]]; then
   # An ad-hoc signature's default designated requirement is the binary's hash,
   # so macOS ties Input Monitoring and Accessibility grants to one exact build
