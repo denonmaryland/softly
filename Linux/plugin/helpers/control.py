@@ -718,9 +718,10 @@ def speech_daemon_state():
     return read_text(path).strip() or "unknown"
 
 
-def run(cmd, timeout=10):
+def run(cmd, timeout=10, env=None):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
+                           env=None if env is None else {**os.environ, **env})
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except (OSError, subprocess.SubprocessError) as e:
         return 1, "", str(e)
@@ -824,7 +825,19 @@ SPEECH_SRC = os.path.join(PLUGIN_DIR, "speech")
 SPEECH_HOME = os.path.join(data_home(), "softly", "speech")
 SPEECH_MODELS = os.path.join(data_home(), "softly", "models")
 SPEECH_UNIT = os.path.join(config_home(), "systemd", "user", "softly-speech.service")
-SPEECH_SOURCES = ("softly-speech.mjs", "speechAudio.mjs", "package.json", "package-lock.json")
+SPEECH_SOURCES = ("softly-speech.mjs", "speechAudio.mjs", "package.json", "package-lock.json") + tuple(
+    "cleanup/" + f + ".mjs" for f in ("atoms", "bpe", "clock", "config", "crf", "decode", "itn", "itnCode",
+                                      "runtime", "safety", "text"))
+# The cleanup pass T3 Code runs after transcription (Hex's cleanup tagger 3:
+# MIT code, weights fine-tuned from ModernBERT-base, Apache-2.0): drops
+# fillers, false starts and spoken corrections, fixes punctuation, casing and
+# numbers, never rewrites a word. Optional: without it, fillers are removed
+# from a word list as before.
+CLEANUP = {"url": "https://github.com/anomalyco/hex/releases/download/model-cleanup-tagger-3/HexCleanupTagger-3-onnx.zip",
+           "bytes": 26975342, "sha256": "e8e468e3e36b45a0c62f6aab136a49ecb0de451e43690f02bffe5303140c42ce"}
+CLEANUP_DIR = "cleanup-tagger-3"
+# Each file the bundle must hold, with an upper bound on its unpacked size.
+CLEANUP_FILES = {"tokenizer.json": 16 << 20, "runtime.json": 1 << 20, "cleanup_tagger_v3.int8.onnx": 64 << 20}
 
 
 def engine():
@@ -838,26 +851,136 @@ def engine_unit():
 
 def speech_installed():
     """The engine's code is current and its native package is in place."""
-    if not os.path.exists(os.path.join(SPEECH_HOME, "node_modules", "transcribe-cpp", "package.json")):
-        return False
+    for package in ("transcribe-cpp", "onnxruntime-node"):
+        if not os.path.exists(os.path.join(SPEECH_HOME, "node_modules", package, "package.json")):
+            return False
     return all(read_text(os.path.join(SPEECH_SRC, f)) == read_text(os.path.join(SPEECH_HOME, f)) for f in SPEECH_SOURCES)
 
 
 def install_speech():
-    """Copies the engine next to the models and installs its one dependency
-    (transcribe-cpp, pinned by the lockfile). Needs Node and npm."""
+    """Copies the engine next to the models and installs its dependencies
+    (transcribe-cpp and onnxruntime-node, pinned by the lockfile), then the
+    cleanup model. Needs Node and npm."""
     if not shutil.which("node") or not shutil.which("npm"):
         return ["Instant needs Node.js and npm: sudo pacman -S nodejs npm"]
     try:
         os.makedirs(SPEECH_HOME, exist_ok=True)
         for f in SPEECH_SOURCES:
+            os.makedirs(os.path.dirname(os.path.join(SPEECH_HOME, f)), exist_ok=True)
             shutil.copyfile(os.path.join(SPEECH_SRC, f), os.path.join(SPEECH_HOME, f))
         os.chmod(os.path.join(SPEECH_HOME, "softly-speech.mjs"), 0o755)
     except OSError as e:
         return ["Could not install Softly's speech engine: " + str(e)]
-    code, out, err = run(["npm", "ci", "--omit=dev", "--no-audit", "--no-fund", "--prefix", SPEECH_HOME], timeout=600)
+    # ONNX Runtime's install script only fetches CUDA support, which the cleanup pass does not use.
+    code, out, err = run(["npm", "ci", "--omit=dev", "--no-audit", "--no-fund", "--prefix", SPEECH_HOME], timeout=600,
+                         env={"ONNXRUNTIME_NODE_INSTALL_CUDA": "skip", "ONNXRUNTIME_NODE_INSTALL": "skip"})
     if code != 0 or not speech_installed():
         return ["Could not install Softly's speech engine: " + ((err or out).strip().splitlines() or ["npm failed"])[-1]]
+    prune_onnxruntime()
+    error = install_cleanup()
+    if error:
+        print("softly: cleanup model not installed, fillers come off by word list: " + error, file=sys.stderr)
+    return []
+
+
+def prune_onnxruntime():
+    """onnxruntime-node ships every platform's library (~300 MB); keep this one's."""
+    import platform
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower(), "")
+    root = os.path.join(SPEECH_HOME, "node_modules", "onnxruntime-node", "bin")
+    for napi in (os.listdir(root) if os.path.isdir(root) else []):
+        for system in os.listdir(os.path.join(root, napi)):
+            path = os.path.join(root, napi, system)
+            if system != "linux":
+                shutil.rmtree(path, ignore_errors=True)
+                continue
+            for a in os.listdir(path):
+                if arch and a != arch:
+                    shutil.rmtree(os.path.join(path, a), ignore_errors=True)
+
+
+def cleanup_installed():
+    folder = os.path.join(SPEECH_MODELS, CLEANUP_DIR)
+    return read_text(os.path.join(folder, ".pin")).strip() == CLEANUP["sha256"] and all(
+        os.path.isfile(os.path.join(folder, f)) for f in CLEANUP_FILES)
+
+
+def unpack_cleanup(archive, destination):
+    """Takes only the bundle's known files, flat or under one folder, within
+    their size limits (T3's rules); "" or why the archive was refused."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(archive) as z:
+            entries = z.infolist()
+            if len(entries) > 16:
+                return "unexpected cleanup bundle"
+            found = set()
+            os.makedirs(destination)
+            for entry in entries:
+                if entry.filename.endswith("/"):
+                    continue
+                parts = entry.filename.split("/")
+                name = parts[-1]
+                limit = CLEANUP_FILES.get(name)
+                if (len(parts) > 2 or limit is None or name in found or entry.file_size > limit
+                        or entry.flag_bits & 1 or entry.compress_type not in (0, 8)):
+                    return "unexpected cleanup bundle"
+                found.add(name)
+                with z.open(entry) as src, open(os.path.join(destination, name), "xb") as dst:
+                    shutil.copyfileobj(src, dst)
+            if found != set(CLEANUP_FILES):
+                return "incomplete cleanup bundle"
+            json.loads(read_text(os.path.join(destination, "runtime.json")))
+    except (OSError, ValueError, zipfile.BadZipFile) as e:
+        return str(e) or "bad cleanup bundle"
+    return ""
+
+
+def install_cleanup(progress=lambda p: None):
+    """Downloads, verifies and unpacks the cleanup model; "" when it is in place."""
+    if cleanup_installed():
+        return ""
+    os.makedirs(SPEECH_MODELS, exist_ok=True)
+    staging = tempfile.mkdtemp(prefix=".cleanup-", dir=SPEECH_MODELS)
+    try:
+        archive = os.path.join(staging, "bundle.zip")
+        error = fetch_verified(CLEANUP["url"], CLEANUP["sha256"], archive, progress)
+        if error:
+            return error
+        if os.path.getsize(archive) != CLEANUP["bytes"]:
+            return "The cleanup download did not verify."
+        unpacked = os.path.join(staging, "bundle")
+        error = unpack_cleanup(archive, unpacked)
+        if error:
+            return error
+        with open(os.path.join(unpacked, ".pin"), "w") as f:
+            f.write(CLEANUP["sha256"])
+        folder = os.path.join(SPEECH_MODELS, CLEANUP_DIR)
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(unpacked, folder)
+        return ""
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def refresh_engine():
+    """After a plugin update: an Instant engine whose code changed is
+    reinstalled and restarted, and a missing cleanup model fetched. A no-op
+    when everything is current, so the shell runs it on every load."""
+    if engine() != "softly":
+        return []
+    restart_needed = False
+    if not speech_installed():
+        errors = install_speech()
+        if errors:
+            return errors
+        restart_needed = True
+    elif not cleanup_installed():
+        restart_needed = install_cleanup() == ""
+    if restart_needed:
+        code, _, err = run(["systemctl", "--user", "restart", "softly-speech"], timeout=30)
+        if code != 0:
+            return [err or "Could not restart Softly's speech engine."]
     return []
 
 
@@ -1356,6 +1479,8 @@ def main(argv):
     elif cmd == "download-model" and len(argv) == 3:
         download_model(argv[2])
         return 0
+    elif cmd == "refresh-engine":
+        errors = refresh_engine()
     elif cmd == "restart":
         errors = restart()
     elif cmd == "remember" and len(argv) == 3:

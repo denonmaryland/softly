@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Instant cleans up what you said, like T3 Code: fillers ("um", "uh",
+  "like", "you know"), false starts and repeated words come out, and
+  punctuation, capitals and numbers are fixed ("five thirty pm" becomes
+  "5:30 pm", "twenty five dollars" "$25"), without rewriting any word. Hex's
+  cleanup tagger runs on the CPU in about 10 ms after Parakeet; when it is
+  not installed, fails or misses its deadline, fillers come off by word list
+  as before. "Remove filler words" turns both off. About 27 MB more, fetched
+  and checked once. An Instant engine is now brought up to date in the
+  background after a plugin update.
+- Shuffled glows keep the strength and reach you tuned your look to.
 - Shuffle for the recording glow: a different one of the 51 looks at random
   every time you dictate, never the same twice in a row. Shuffle in the Glow
   tab (a switch in the narrow panel), or `control.py glow shuffle on|off`.

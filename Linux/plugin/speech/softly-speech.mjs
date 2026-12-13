@@ -35,6 +35,8 @@ const configHome = process.env.XDG_CONFIG_HOME?.startsWith("/") ? process.env.XD
 export const MODELS_DIR = process.env.SOFTLY_SPEECH_MODELS || path.join(dataHome, "softly", "models");
 export const MODEL_FILE = "parakeet-unified-en-0.6b-Q8_0.gguf";
 export const VAD_FILE = "silero-vad-v6.2-F32.gguf";
+// The cleanup model (control.py installs it next to the speech models).
+export const CLEANUP_DIR = path.join(MODELS_DIR, "cleanup-tagger-3");
 const SETTINGS = path.join(configHome, "omarchy", "softly.json");
 const VOXTYPE_CONFIG = path.join(configHome, "voxtype", "config.toml");
 const MAX_SECONDS = 900; // Voxtype's max_duration_secs in Softly's setup
@@ -88,7 +90,43 @@ async function loadEngine() {
   // The first pass on a GPU compiles its kernels (~6 s here); pay that now, not on the first dictation.
   const warm = model.createSession(threads);
   try { await warm.run(new Float32Array(RATE)); } finally { warm.dispose(); }
-  log(`ready: ${model.backend}, streaming ${model.capabilities.supportsStreaming}, silero ${Boolean(vad)}`);
+  await loadCleanup();
+  log(`ready: ${model.backend}, streaming ${model.capabilities.supportsStreaming}, silero ${Boolean(vad)}, cleanup ${Boolean(cleanup)}`);
+}
+
+// ---------- cleanup: T3 Code's pass after transcription ----------
+
+let cleanup, cleanupLoading;
+
+/** Loads Hex's cleanup tagger on its own thread; undefined when it is not installed or fails. */
+function loadCleanup() {
+  if (cleanup || cleanupLoading) return cleanupLoading;
+  if (!fs.existsSync(path.join(CLEANUP_DIR, "runtime.json"))) return undefined;
+  cleanupLoading = import("./cleanup/runtime.mjs")
+    .then(({ loadCleanupTagger }) => loadCleanupTagger(CLEANUP_DIR, import.meta.url, {
+      // A worker that dies is dropped; the next dictation loads a fresh one.
+      onExit: () => { cleanup = undefined; },
+    }))
+    .then((tagger) => { cleanup = tagger; })
+    .catch((error) => { log("cleanup unavailable; fillers come off by word list:", error.message); })
+    .finally(() => { cleanupLoading = undefined; });
+  return cleanupLoading;
+}
+
+/**
+ * Fillers, false starts and spoken corrections out; punctuation, casing and
+ * numbers fixed; the vocabulary protected. T3 keeps the model's answer only
+ * when it arrives within its deadline (350 ms, more for long text), and the
+ * word-list filler removal otherwise.
+ */
+export async function tidy(text, words = [], tagger = cleanup) {
+  if (readSettings().removeFillerWords === false) return finishSentence(text);
+  if (!tagger) void loadCleanup();
+  let cleaned;
+  if (tagger && text.trim()) {
+    try { cleaned = await tagger.clean(text, { asr: "parakeet", terms: words }); } catch { cleaned = undefined; }
+  }
+  return finishSentence(cleaned !== undefined ? cleaned : removeFillers(text));
 }
 
 /**
@@ -98,6 +136,7 @@ async function loadEngine() {
  */
 class Utterance {
   constructor(words) {
+    this.words = words;
     this.options = words.length && model.supports("vocabulary") ? { vocabulary: words } : {};
     this.streaming = model.capabilities.supportsStreaming;
     this.useVad = Boolean(vad);
@@ -312,8 +351,7 @@ async function finishDictation(mine) {
   finally { mine.dispose(); }
   if (utterance !== mine) return; // cancelled meanwhile
   utterance = undefined;
-  if (readSettings().removeFillerWords !== false) text = removeFillers(text);
-  text = finishSentence(text);
+  text = await tidy(text, mine.words);
   try { await output(text); } catch (error) { log("output failed:", error.message); }
   if (state === "transcribing") setState("idle");
 }
@@ -380,7 +418,7 @@ async function serve() {
       const cmd = buf.slice(0, nl).trim();
       buf = "";
       if (cmd === "levels") { listeners.add(conn); conn.on("close", () => listeners.delete(conn)); return; }
-      if (cmd === "status") { conn.end(JSON.stringify({ state, backend: model.backend, silero: Boolean(vad), words: vocabulary().length }) + "\n"); return; }
+      if (cmd === "status") { conn.end(JSON.stringify({ state, backend: model.backend, silero: Boolean(vad), cleanup: Boolean(cleanup), words: vocabulary().length }) + "\n"); return; }
       const action = cmd === "toggle" ? (state === "idle" ? "start" : "stop") : cmd;
       conn.end("ok\n");
       if (action === "start") start().catch((e) => { log("start failed:", e.message); cancel(); });
@@ -414,8 +452,11 @@ async function transcribeFile(file) {
   for (let o = 0; o < pcm.length; o += step) u.push(pcm.slice(o, o + step));
   await u.queue;
   const t1 = performance.now();
-  const text = finishSentence(removeFillers(await u.finish()));
-  console.log(JSON.stringify({ text, feedMs: Math.round(t1 - t0), afterStopMs: Math.round(performance.now() - t1), backend: model.backend }));
+  const raw = await u.finish();
+  const t2 = performance.now();
+  const text = await tidy(raw, vocabulary());
+  const cleanMs = Math.round(performance.now() - t2);
+  console.log(JSON.stringify({ text, raw, cleanup: Boolean(cleanup), cleanMs, feedMs: Math.round(t1 - t0), afterStopMs: Math.round(performance.now() - t1), backend: model.backend }));
   u.dispose();
   process.exit(0);
 }

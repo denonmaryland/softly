@@ -58,7 +58,10 @@ native speech worker, https://github.com/pingdotgg/t3code (commit 4686cc9c):
 Silero-gated streaming into Parakeet, the replay without Silero when it fails,
 the offline fallback and its split on over-long input, the kernel warm-up and
 the filler-word list. speech/speechAudio.mjs is its apps/server/src/speech/audio.ts
-with the TypeScript types removed and the logic unchanged.
+with the TypeScript types removed and the logic unchanged. speech/cleanup/*.mjs
+is its apps/server/src/speech/cleanup (tokenizer, CRF and decode, number and
+code formatting, safety checks, the ONNX worker) with the types removed and
+effect/Schema replaced by plain checks of the same rules, marked SOFTLY.
 
 ```
 MIT License
@@ -89,6 +92,17 @@ SOFTWARE.
 The engine Instant runs, installed by npm into ~/.local/share/softly/speech
 (not shipped with the plugin): https://github.com/handy-computer/transcribe.cpp,
 MIT. Its native package carries its own notices for ggml, miniz and Silero VAD.
+
+## Hex cleanup tagger
+
+The cleanup pass after transcription runs Hex's cleanup tagger 3,
+https://github.com/anomalyco/hex (release model-cleanup-tagger-3), whose
+decoding T3 Code's code follows. Hex is MIT, Copyright (c) 2026 Christopher
+Langton (the same terms as above). The model, fine-tuned from ModernBERT-base,
+is Apache-2.0; it is downloaded, checked by SHA-256, into
+~/.local/share/softly/models/cleanup-tagger-3, not shipped with the plugin.
+It runs on ONNX Runtime (onnxruntime-node, MIT, installed by npm next to
+transcribe.cpp).
 
 ## Models
 

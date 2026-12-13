@@ -2,11 +2,14 @@
   "name": "softly-speech",
   "version": "0.1.0",
   "private": true,
-  "description": "Softly's Parakeet speech engine for Omarchy (transcribe.cpp, streaming, Silero VAD)",
+  "description": "Softly's Parakeet speech engine for Omarchy (transcribe.cpp, streaming, Silero VAD, T3 Code's cleanup pass)",
   "type": "module",
   "license": "MIT",
-  "bin": { "softly-speech": "softly-speech.mjs" },
+  "bin": {
+    "softly-speech": "softly-speech.mjs"
+  },
   "dependencies": {
-    "transcribe-cpp": "0.6.0"
+    "transcribe-cpp": "0.6.0",
+    "onnxruntime-node": "1.31.1"
   }
 }

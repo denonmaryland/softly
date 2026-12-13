@@ -277,6 +277,13 @@ Item {
         mediaProc.running = true
     }
     Process { id: mediaProc; onExited: root.runMedia() }
+    // After an update, brings an installed Instant engine up to date (its code,
+    // the cleanup model) in the background; a no-op when it already is.
+    Process {
+        id: refreshEngine
+        command: ["/usr/bin/python", Qt.resolvedUrl("helpers/control.py").toString().replace("file://", ""), "refresh-engine"]
+        Component.onCompleted: running = true
+    }
     function pauseMedia() {
         if (!pauseMediaEnabled || mediaHeld) return
         mediaHeld = true

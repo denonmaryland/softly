@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -57,6 +58,22 @@ class TextTests(unittest.TestCase):
         self.assertEqual(self.call("finishSentence", "Really?"), "Really?")
         self.assertEqual(self.call("finishSentence", ""), "")
 
+    def tidy(self, raw, tagger):
+        # A stand-in tagger: the cleanup pass's answer, undefined, or a failure.
+        with tempfile.TemporaryDirectory() as config, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": config}):
+            return json.loads(node_eval("import * as m from './softly-speech.mjs';"
+                                        "const tagger = %s;"
+                                        "console.log(JSON.stringify(await m.tidy(%s, [], tagger)))" % (tagger, json.dumps(raw))))
+
+    def test_cleanup_answer_is_used(self):
+        self.assertEqual(self.tidy("um ship it tuesday no wednesday", "{ clean: async () => 'Ship it Wednesday' }"),
+                         "Ship it Wednesday.")
+
+    def test_without_an_answer_fillers_come_off_by_word_list(self):
+        self.assertEqual(self.tidy("um so we ship it", "{ clean: async () => undefined }"), "So we ship it.")
+        self.assertEqual(self.tidy("um so we ship it", "{ clean: async () => { throw new Error('x') } }"), "So we ship it.")
+        self.assertEqual(self.tidy("um so we ship it", "undefined"), "So we ship it.")
+
     def test_recorder_sends_raw_samples(self):
         # Without --raw, pw-record writes a Sun .snd header and big-endian floats to a pipe.
         args = json.loads(node_eval("import * as m from './softly-speech.mjs'; console.log(JSON.stringify(m.RECORDER_ARGS))"))
@@ -84,7 +101,7 @@ class EngineSwitch(unittest.TestCase):
         t = self.tmp.name
         self.calls = []
 
-        def fake_run(cmd, timeout=10):
+        def fake_run(cmd, timeout=10, env=None):
             self.calls.append(cmd)
             if cmd[:2] == ["voxtype", "config"] and cmd[2] == "get":
                 return 0, {"whisper.language": "en"}.get(cmd[3], ""), ""
@@ -102,9 +119,11 @@ class EngineSwitch(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         # An installed engine: the sources copied and the native package present.
-        os.makedirs(os.path.join(control.SPEECH_HOME, "node_modules", "transcribe-cpp"))
-        open(os.path.join(control.SPEECH_HOME, "node_modules", "transcribe-cpp", "package.json"), "w").close()
+        for package in ("transcribe-cpp", "onnxruntime-node"):
+            os.makedirs(os.path.join(control.SPEECH_HOME, "node_modules", package))
+            open(os.path.join(control.SPEECH_HOME, "node_modules", package, "package.json"), "w").close()
         for f in control.SPEECH_SOURCES:
+            os.makedirs(os.path.dirname(os.path.join(control.SPEECH_HOME, f)), exist_ok=True)
             shutil.copyfile(os.path.join(control.SPEECH_SRC, f), os.path.join(control.SPEECH_HOME, f))
         self.instant = control.model_by_id("instant")
 
