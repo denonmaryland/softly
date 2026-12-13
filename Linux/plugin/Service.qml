@@ -67,8 +67,20 @@ Item {
     property bool glowShuffle: false
     property string shuffleLook: ""
     readonly property var glowActive: glowShuffle && shuffleLook && !previewing
-        ? ({ enabled: glowConfig.enabled, style: glowConfig.style, look: shuffleLook })
+        ? ({ enabled: glowConfig.enabled, style: glowConfig.style, look: shuffleLook, overrides: shuffleScale(shuffleLook) })
         : glowConfig
+    // A look you tuned softer (or stronger) sets the level for shuffled ones:
+    // each keeps its own character at the same share of its strength and reach.
+    function shuffleScale(id) {
+        const mine = Looks.LOOKS[glowConfig.look], next = Looks.LOOKS[id], o = glowConfig.overrides || {}
+        if (!mine || !next) return {}
+        const out = {}
+        for (const key of ["strength", "reach"]) {
+            if (typeof o[key] !== "number" || !(mine[key] > 0)) continue
+            out[key] = Math.max(0, Math.min(2, next[key] * o[key] / mine[key]))
+        }
+        return out
+    }
     // Whether the current shuffle look has been on screen since it was picked.
     property bool shuffleShown: false
     // Shows the glow as a dictation would, without recording (IPC glowTest).
@@ -478,6 +490,7 @@ Item {
         function nextLook(): string { root.pickShuffle(); return root.shuffleLook }
         function shuffleLook(): string { return root.glowShuffle ? root.shuffleLook : "" }
         function glowTest(on: bool): string { root.glowTest = on; return root.glowActive.look || "" }
+        function glowActive(): string { return JSON.stringify(root.glowActive) }
         function resumeMedia(): void { root.resumeMedia() }
         function cancel(): void { root.cancelNow() }
         // Called only after the output helper has retained a new clipboard transcript.
