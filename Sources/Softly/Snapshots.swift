@@ -86,7 +86,7 @@ enum TranscribeCheck {
             print(String(format: "OFFLINE (%.2f s for %.1f s): %@", Date().timeIntervalSince(offlineStart),
                          Double(samples.count) / 16_000, offline ?? "(nothing)"))
             let streamed = await instant.streamTimed(samples, vocabulary: Settings.vocabulary)
-            print(String(format: "STREAMED (%.3f s after stop): %@", streamed.afterStop, streamed.text ?? "(nothing)"))
+            print(String(format: "HEARD (%.3f s after stop): %@", streamed.afterStop, streamed.text ?? "(nothing)"))
             if let heard = streamed.text {
                 // The cleanup model loads (and downloads once) in the background; wait for it here.
                 CleanupV3Engine.shared.prepare()

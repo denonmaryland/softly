@@ -126,7 +126,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
     }
 
     /// The text for everything fed since begin; nil when nothing was said.
-    func finish(completion: @escaping @Sendable (String?) -> Void) {
+    func finish(cleanUp: Bool = Settings.cleanUpSpeech, completion: @escaping @Sendable (String?) -> Void) {
         queue.async { [self] in
             let token = generation
             var text: String?
@@ -151,7 +151,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
             closeStream()
             guard token == generation else { return }
             let heard = Self.finished(text)
-            guard let heard, Settings.cleanUpSpeech else { completion(heard); return }
+            guard let heard, cleanUp else { completion(heard); return }
             Task {
                 let cleaned = await Self.cleanedUp(heard)
                 completion(cleaned)
@@ -264,7 +264,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
         // Let the queue drain, as it would while the speaker is still talking.
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in queue.async { done.resume() } }
         let start = Date()
-        let text: String? = await withCheckedContinuation { done in finish { done.resume(returning: $0) } }
+        let text: String? = await withCheckedContinuation { done in finish(cleanUp: false) { done.resume(returning: $0) } }
         return (text, Date().timeIntervalSince(start))
     }
 }
