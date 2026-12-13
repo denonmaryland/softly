@@ -97,7 +97,7 @@ Panel {
     : daemon === "recording" || daemon === "streaming" ? "LISTENING"
     : daemon === "transcribing" ? "WRITING"
     : omarchyMode && omarchyBackendName && omarchyBackendName !== "Voxtype" ? "READY · " + omarchyBackendName.toUpperCase()
-    : service !== "active" ? "VOXTYPE OFF"
+    : service !== "active" ? (engine === "softly" ? "ENGINE OFF" : "VOXTYPE OFF")
     : "READY · " + (omarchyMode ? "OMARCHY KEYS" : hotkeyLabel.toUpperCase())
 
   // The gallery: a category filter, a search, and a keyboard focus.
@@ -147,6 +147,9 @@ Panel {
   readonly property string pillThemeName: Themes.named(pillTheme).name
   property var vocabulary: []
   property string service: "unknown"
+  // "softly" while the Instant model records with Softly's own engine.
+  property string engine: "voxtype"
+  readonly property string engineName: engine === "softly" ? "Softly's engine" : "Voxtype"
   property string daemon: "unknown"
   property string model: ""
   property string speechModel: ""  // fast | balanced | accurate, "" for a model Softly did not pick
@@ -202,7 +205,7 @@ Panel {
     : omarchyMode && !omarchyBackendName ? "Omarchy dictation has no app yet · Setup › Defaults › Dictation"
     : omarchyMode && !omarchyDictation.installed ? omarchyBackendName + " is not installed · Setup › Defaults › Dictation"
     : omarchyMode && omarchyDictation.backend !== "voxtype" ? "Omarchy's keys run " + omarchyBackendName + " · the pill is for Voxtype"
-    : service !== "active" ? "Voxtype is not running"
+    : service !== "active" ? engineName + " is not running"
     : daemon === "recording" || daemon === "streaming" ? "Recording…"
     : daemon === "transcribing" ? "Transcribing…"
     : daemon === "idle" && omarchyMode ? "Ready · Omarchy's keys: " + omarchyKeysText
@@ -221,6 +224,7 @@ Panel {
       pill = s.pill !== false
       vocabulary = s.vocabulary || []
       service = s.service || "unknown"
+      engine = s.engine === "softly" ? "softly" : "voxtype"
       daemon = s.daemon || "unknown"
       model = s.model || ""
       speechModel = s.speechModel || ""
@@ -242,10 +246,10 @@ Panel {
       if (!expandedRead) { expandedRead = true; expanded = s.panelWide === true && !glass; if (setup && !setup.complete) page = "recent" }
       if (s.update) { update = s.update; checkingUpdate = false }
       if (s.errors && s.errors.length) message = s.errors.join("\n")
-      else if (message.indexOf("Saving") === 0) message = "Saved · Voxtype restarted"
+      else if (message.indexOf("Saving") === 0) message = "Saved · " + engineName + " restarted"
       else if (message.indexOf("Setting up") === 0) message = !(setup && setup.complete) ? "Setup did not finish" : omarchyMode ? "Set up · Omarchy's keys start dictation" : "Set up · hold " + hotkey + " to dictate"
       else if (message.indexOf("Removing") === 0) message = "Softly's setup was removed"
-      else if (message.indexOf("Switching model") === 0 || message.indexOf("Switching language") === 0) message = download ? "" : "Saved · Voxtype restarted"
+      else if (message.indexOf("Switching model") === 0 || message.indexOf("Switching language") === 0) message = download ? "" : "Saved · " + engineName + " restarted"
       else if (message.indexOf("Switching") === 0) message = ""
     } catch (e) { message = "Could not read dictation settings." }
   }
@@ -335,23 +339,23 @@ Panel {
     if (!w) return
     wordField.text = ""
     draft = ""
-    message = "Saving and restarting Voxtype…"
+    message = "Saving and restarting " + engineName + "…"
     send(["add", w])
   }
   function removeWord(w) {
-    message = "Saving and restarting Voxtype…"
+    message = "Saving and restarting " + engineName + "…"
     send(["remove", w])
   }
   function chooseModel(id) {
     if (id === speechModel && !download) return
     const m = models.find(x => x.id === id)
-    message = m && m.downloaded ? "Switching model and restarting Voxtype…" : ""
+    message = m && m.downloaded ? "Switching model…" : ""
     send(["model", id])
   }
   function chooseLanguage(code) {
     if (code === language) return
     language = code
-    message = "Switching language and restarting Voxtype…"
+    message = "Switching language and restarting " + engineName + "…"
     send(["language", code])
   }
   function cancelDownload() { download = null; send(["cancel-download"]) }
@@ -1125,7 +1129,7 @@ Panel {
               Text { id: modelTitle; text: "Model"; color: root.fg; font.family: root.family; font.pixelSize: Style.font.body; font.weight: Font.DemiBold }
               Text {
                 anchors.right: parent.right; anchors.baseline: modelTitle.baseline
-                text: root.speechModel === "parakeet" ? "Detects language" : root.languageName
+                text: root.speechModel === "parakeet" ? "Detects language" : root.speechModel === "instant" ? "English" : root.languageName
                 color: root.fg; opacity: langLinkMouse.containsMouse ? 0.9 : 0.55
                 font.family: root.family; font.pixelSize: Style.font.caption
                 // Language lives further down this tab; unfold it and bring it into view.
@@ -1506,6 +1510,7 @@ Panel {
               Text {
                 width: parent.width; wrapMode: Text.WordWrap
                 text: root.speechModel === "parakeet" ? "Parakeet detects the language itself"
+                  : root.speechModel === "instant" ? "Instant is English only · another language switches to Balanced"
                   : root.languageName + (root.language === "en" ? "" : " · uses the multilingual model")
                 color: root.alphaOf(root.fg, 0.5); font.family: root.family; font.pixelSize: Style.font.caption
               }

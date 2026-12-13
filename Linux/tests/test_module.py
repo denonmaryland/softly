@@ -84,7 +84,9 @@ class SetupTests(unittest.TestCase):
                 return (1, "", "service restart failed")
             return (0, "", "")
 
-        with patch.object(control.shutil, "which", return_value="/usr/bin/voxtype"), \
+        # Voxtype records here (not Instant), whatever the live softly.json says.
+        with patch.object(control, "engine", return_value="voxtype"), \
+                patch.object(control.shutil, "which", return_value="/usr/bin/voxtype"), \
                 patch.object(control.shutil, "copyfile"), \
                 patch.object(control.os, "makedirs"), \
                 patch.object(control.os, "chmod"), \

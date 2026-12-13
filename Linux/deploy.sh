@@ -5,6 +5,6 @@
 # paste helper and the Hyprland module.
 set -euo pipefail
 cd "$(dirname "$0")"
-rsync -a --delete --exclude '__pycache__' plugin/ "$HOME/.config/omarchy/plugins/io.github.denonmaryland.softly/"
+rsync -a --delete --exclude '__pycache__' --exclude 'node_modules' plugin/ "$HOME/.config/omarchy/plugins/io.github.denonmaryland.softly/"
 omarchy restart shell
 echo "Softly plugin $(python3 -c 'import json;print(json.load(open("plugin/manifest.json"))["version"])') deployed"

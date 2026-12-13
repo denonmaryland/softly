@@ -95,6 +95,10 @@ Item {
         onLoaded: { const m = /^-- softly-hotkey: (.+)$/m.exec(text()); root.hotkey = m ? m[1].trim() : "" }
         onLoadFailed: root.hotkey = ""
     }
+    // Who records: Voxtype, or Softly's own engine (the Instant model). Both
+    // take the same start/stop/cancel and write the same states to a file.
+    property string engine: "voxtype"
+    readonly property string speechBin: ((Quickshell.env("XDG_DATA_HOME") || "").startsWith("/") ? Quickshell.env("XDG_DATA_HOME") : Quickshell.env("HOME") + "/.local/share") + "/softly/speech/softly-speech.mjs"
     function applySettings(text) {
         try {
             const s = JSON.parse(text)
@@ -107,6 +111,7 @@ Item {
             root.glowConfig = g
             root.glowStyle = g.style === "rim" ? "rim" : "glow"
             root.dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
+            root.engine = s.engine === "softly" ? "softly" : "voxtype"
         } catch (e) {}
     }
     // When Omarchy's keys run another dictation app, a helper reports when it
@@ -231,7 +236,7 @@ Item {
     property real glow: glowTarget
     Behavior on glow { enabled: root.pillLive; NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
     readonly property color floor: lightTheme ? Qt.darker(background, 1.12) : Qt.darker(background, 1.5)
-    readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") + "/voxtype"
+    readonly property string runtime: Quickshell.env("XDG_RUNTIME_DIR") + (engine === "softly" ? "/softly-speech" : "/voxtype")
 
     function selectScreen() {
         const name = Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
@@ -255,7 +260,7 @@ Item {
         if (worker.running || !commands.length) return
         const action = commands[0]
         commands = commands.slice(1)
-        worker.command = ["voxtype", "record", action]
+        worker.command = engine === "softly" ? [speechBin, "record", action] : ["voxtype", "record", action]
         worker.running = true
     }
     function updateState(next) {
@@ -276,7 +281,7 @@ Item {
     Process {
         id: worker
         onExited: (code, status) => {
-            if (code !== 0) { root.handle("reset"); console.warn("Softly: Voxtype command failed", code) }
+            if (code !== 0) { root.handle("reset"); console.warn("Softly:", root.engine, "command failed", code) }
             Qt.callLater(root.nextCommand)
         }
     }
@@ -290,7 +295,7 @@ Item {
     }
     Process {
         id: audio
-        command: ["voxtype-audio-bridge"]
+        command: root.engine === "softly" ? [root.speechBin, "levels"] : ["voxtype-audio-bridge"]
         running: root.recording
         stdout: SplitParser {
             onRead: data => {

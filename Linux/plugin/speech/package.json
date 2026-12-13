@@ -1,0 +1,12 @@
+{
+  "name": "softly-speech",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Softly's Parakeet speech engine for Omarchy (transcribe.cpp, streaming, Silero VAD)",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "softly-speech": "softly-speech.mjs" },
+  "dependencies": {
+    "transcribe-cpp": "0.6.0"
+  }
+}

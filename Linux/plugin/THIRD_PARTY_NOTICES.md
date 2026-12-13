@@ -50,3 +50,52 @@ Nothing from these is bundled; they are named here because Softly starts them.
   section says when this happens and how to avoid it.
 - Superwhisper's local control socket is asked whether it is recording; only
   that answer is read.
+
+## T3 Code
+
+The Instant model's speech pipeline (speech/softly-speech.mjs) follows T3 Code's
+native speech worker, https://github.com/pingdotgg/t3code (commit 4686cc9c):
+Silero-gated streaming into Parakeet, the replay without Silero when it fails,
+the offline fallback and its split on over-long input, the kernel warm-up and
+the filler-word list. speech/speechAudio.mjs is its apps/server/src/speech/audio.ts
+with the TypeScript types removed and the logic unchanged.
+
+```
+MIT License
+
+Copyright (c) 2026 T3 Tools Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## transcribe.cpp
+
+The engine Instant runs, installed by npm into ~/.local/share/softly/speech
+(not shipped with the plugin): https://github.com/handy-computer/transcribe.cpp,
+MIT. Its native package carries its own notices for ggml, miniz and Silero VAD.
+
+## Models
+
+Downloaded on first use of Instant into ~/.local/share/softly/models, pinned by
+revision and SHA-256, not shipped with the plugin:
+
+- parakeet-unified-en-0.6b-Q8_0.gguf, https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf,
+  converted from NVIDIA's Parakeet; CC BY 4.0.
+- silero-vad-v6.2-F32.gguf, https://huggingface.co/handy-computer/silero-vad-v6.2-gguf,
+  converted from Silero VAD; MIT.

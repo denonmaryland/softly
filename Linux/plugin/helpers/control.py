@@ -12,7 +12,8 @@
     control.py restart               -> restart the Voxtype daemon
     control.py fix-add <heard> [type] -> "heard this, type that" fix (empty type drops it), softly.json
     control.py fix-remove <heard>    -> same
-    control.py model <id>            -> speech model fast|balanced|accurate; downloads it first in the background
+    control.py model <id>            -> speech model fast|balanced|accurate|parakeet|instant; downloads it first in the background.
+                                        instant runs Softly's own engine (softly-speech) instead of Voxtype
     control.py cancel-download       -> stop that download
     control.py language <code>       -> Voxtype whisper.language (en, auto, es, ...); other than English
                                         switches to the model's multilingual file, downloading it first
@@ -400,7 +401,8 @@ def setup(hotkey):
             errors.append("Voxtype %s: %s" % (key, err or out))
     if errors:
         return errors
-    code, out, err = run(["systemctl", "--user", "restart", "voxtype"], timeout=30)
+    # While Instant records, Voxtype stays off; its settings apply when it is back.
+    code, out, err = (0, "", "") if engine() == "softly" else run(["systemctl", "--user", "restart", "voxtype"], timeout=30)
     if code != 0:
         return ["Voxtype settings were saved, but its restart failed. Apply setup again to activate them: "
                 + (err or out or "Could not restart Voxtype.")]
@@ -499,6 +501,14 @@ def teardown():
     except OSError as e:
         errors.append(str(e))
     run(["hyprctl", "reload"])
+    # Instant's service goes; its engine and models stay, like the Whisper files.
+    errors += use_voxtype_engine()
+    try:
+        if os.path.exists(SPEECH_UNIT):
+            os.remove(SPEECH_UNIT)
+            run(["systemctl", "--user", "daemon-reload"])
+    except OSError as e:
+        errors.append(str(e))
     if shutil.which("voxtype"):
         backup(VOXTYPE_CONFIG)
         errors += use_whisper_engine()
@@ -659,9 +669,17 @@ def microphone():
 
 
 def service(action):
-    """Start or stop the Voxtype daemon for this session (not at login)."""
-    code, _, err = run(["systemctl", "--user", action, "voxtype"], timeout=30)
-    return [] if code == 0 else [err or "Could not " + action + " Voxtype."]
+    """Start or stop the recording daemon (Voxtype, or Softly's own engine for
+    Instant) for this session, not at login."""
+    unit = engine_unit()
+    code, _, err = run(["systemctl", "--user", action, unit], timeout=30)
+    name = "Voxtype" if unit == "voxtype" else "Softly's speech engine"
+    return [] if code == 0 else [err or "Could not " + action + " " + name + "."]
+
+
+def speech_daemon_state():
+    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "softly-speech", "state")
+    return read_text(path).strip() or "unknown"
 
 
 def run(cmd, timeout=10):
@@ -744,6 +762,124 @@ MODELS = [
     {"id": "parakeet", "name": "Parakeet", "detail": "Fast on CPU · detects 25 languages · no vocabulary hints",
      "engine": "parakeet", "dir": "parakeet-tdt-0.6b-v3-int8", "sizeMB": 640},
 ]
+# Instant: Softly's own engine (speech/softly-speech.mjs), the pipeline T3 Code
+# uses: Parakeet Unified streamed through transcribe.cpp while you talk, Silero
+# dropping silence, Vulkan when there is a GPU. English only; takes the
+# vocabulary as Parakeet hot words. Voxtype is stopped while it is picked.
+SPEECH_HF = "https://huggingface.co/handy-computer/"
+INSTANT_FILES = [
+    {"file": "parakeet-unified-en-0.6b-Q8_0.gguf", "sizeMB": 698,
+     "url": SPEECH_HF + "parakeet-unified-en-0.6b-gguf/resolve/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf",
+     "sha256": "4b50b6dd862bf6e346929aaf4f5eaacec003bfa3f56462d6c874b41ef2f38795"},
+    {"file": "silero-vad-v6.2-F32.gguf", "sizeMB": 1,
+     "url": SPEECH_HF + "silero-vad-v6.2-gguf/resolve/97bbd75179f535e4708bccdf61e9278b8b60dfc7/silero-vad-v6.2-F32.gguf",
+     "sha256": "0d871a800c420fdd5d1b17a3aea4296d1c39608f0ff4a9295eb76457eb1c88e6"},
+]
+MODELS.append({"id": "instant", "name": "Instant", "detail": "Parakeet, streamed while you talk · English · vocabulary hints",
+               "engine": "softly", "sizeMB": 770})
+
+
+def data_home():
+    x = os.environ.get("XDG_DATA_HOME", "")
+    return x if x.startswith("/") else os.path.expanduser("~/.local/share")
+
+
+SPEECH_SRC = os.path.join(PLUGIN_DIR, "speech")
+SPEECH_HOME = os.path.join(data_home(), "softly", "speech")
+SPEECH_MODELS = os.path.join(data_home(), "softly", "models")
+SPEECH_UNIT = os.path.join(config_home(), "systemd", "user", "softly-speech.service")
+SPEECH_SOURCES = ("softly-speech.mjs", "speechAudio.mjs", "package.json", "package-lock.json")
+
+
+def engine():
+    """Which daemon records: "softly" (Instant) or "voxtype" (every other model)."""
+    return "softly" if read_settings().get("engine") == "softly" else "voxtype"
+
+
+def engine_unit():
+    return "softly-speech" if engine() == "softly" else "voxtype"
+
+
+def speech_installed():
+    """The engine's code is current and its native package is in place."""
+    if not os.path.exists(os.path.join(SPEECH_HOME, "node_modules", "transcribe-cpp", "package.json")):
+        return False
+    return all(read_text(os.path.join(SPEECH_SRC, f)) == read_text(os.path.join(SPEECH_HOME, f)) for f in SPEECH_SOURCES)
+
+
+def install_speech():
+    """Copies the engine next to the models and installs its one dependency
+    (transcribe-cpp, pinned by the lockfile). Needs Node and npm."""
+    if not shutil.which("node") or not shutil.which("npm"):
+        return ["Instant needs Node.js and npm: sudo pacman -S nodejs npm"]
+    try:
+        os.makedirs(SPEECH_HOME, exist_ok=True)
+        for f in SPEECH_SOURCES:
+            shutil.copyfile(os.path.join(SPEECH_SRC, f), os.path.join(SPEECH_HOME, f))
+        os.chmod(os.path.join(SPEECH_HOME, "softly-speech.mjs"), 0o755)
+    except OSError as e:
+        return ["Could not install Softly's speech engine: " + str(e)]
+    code, out, err = run(["npm", "ci", "--omit=dev", "--no-audit", "--no-fund", "--prefix", SPEECH_HOME], timeout=600)
+    if code != 0 or not speech_installed():
+        return ["Could not install Softly's speech engine: " + ((err or out).strip().splitlines() or ["npm failed"])[-1]]
+    return []
+
+
+SPEECH_UNIT_TEXT = """# Written by Softly when the Instant model is picked; disabled when another model is.
+[Unit]
+Description=Softly speech engine (Parakeet, streaming)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env node %h/.local/share/softly/speech/softly-speech.mjs serve
+Restart=on-failure
+RestartSec=5
+Environment=XDG_RUNTIME_DIR=%t
+
+[Install]
+WantedBy=graphical-session.target
+"""
+
+
+def use_softly_engine():
+    """Instant on: softly-speech records from login on; Voxtype stops and stays off."""
+    if not speech_installed():
+        errors = install_speech()
+        if errors:
+            return errors
+    try:
+        os.makedirs(os.path.dirname(SPEECH_UNIT), exist_ok=True)
+        atomic_write(SPEECH_UNIT, SPEECH_UNIT_TEXT)
+    except OSError as e:
+        return ["Could not install the speech service: " + str(e)]
+    run(["systemctl", "--user", "daemon-reload"])
+    settings = read_settings()
+    settings["engine"] = "softly"
+    write_settings(settings)
+    run(["systemctl", "--user", "disable", "--now", "voxtype"], timeout=30)
+    code, _, err = run(["systemctl", "--user", "enable", "softly-speech"], timeout=30)
+    if code != 0:
+        return [err or "Could not enable Softly's speech engine."]
+    code, _, err = run(["systemctl", "--user", "restart", "softly-speech"], timeout=30)
+    return [] if code == 0 else [err or "Could not start Softly's speech engine."]
+
+
+def use_voxtype_engine():
+    """Instant off: Voxtype records again, as before. The caller restarts it."""
+    if read_settings().get("engine") != "softly" and not os.path.exists(SPEECH_UNIT):
+        return []
+    settings = read_settings()
+    settings.pop("engine", None)
+    write_settings(settings)
+    if os.path.exists(SPEECH_UNIT):
+        run(["systemctl", "--user", "disable", "--now", "softly-speech"], timeout=30)
+    if shutil.which("voxtype"):
+        run(["systemctl", "--user", "enable", "voxtype"], timeout=30)
+    return []
+
+
 # Parakeet needs Voxtype's ONNX binary; this drop-in runs the daemon with it.
 ENGINE_DROPIN = os.path.join(config_home(), "systemd", "user", "voxtype.service.d", "30-softly-engine.conf")
 
@@ -769,6 +905,8 @@ def current_language():
 
 def model_file(model, language=None):
     """The file a model needs for the language: English-only, or multilingual."""
+    if model.get("engine") == "softly":
+        return {"file": INSTANT_FILES[0]["file"], "sizeMB": model["sizeMB"]}
     if model.get("engine") == "parakeet":
         return {"file": model["dir"], "sizeMB": model["sizeMB"]}
     language = current_language() if language is None else language
@@ -776,6 +914,8 @@ def model_file(model, language=None):
 
 
 def model_downloaded(model, language=None):
+    if model.get("engine") == "softly":
+        return all(os.path.exists(os.path.join(SPEECH_MODELS, f["file"])) for f in INSTANT_FILES) and speech_installed()
     path = os.path.join(models_dir(), model_file(model, language)["file"])
     if model.get("engine") == "parakeet":
         return os.path.exists(os.path.join(path, "encoder-model.int8.onnx"))
@@ -795,6 +935,8 @@ def model_by_id(model_id):
 
 
 def current_model_id(model_setting):
+    if engine() == "softly":
+        return "instant"
     if os.path.exists(ENGINE_DROPIN) and voxtype_get("engine") == "parakeet":
         return "parakeet"
     name = os.path.basename(model_setting or "")
@@ -827,6 +969,13 @@ def write_download(data):
 
 
 def use_model(model):
+    if model.get("engine") == "softly":
+        if current_language() != "en":
+            return ["Instant understands English only. Set the language to English first."]
+        return use_softly_engine()
+    errors = use_voxtype_engine()
+    if errors:
+        return errors
     if model.get("engine") == "parakeet":
         binary = onnx_binary()
         if not binary:
@@ -924,6 +1073,18 @@ def download_model(model_id):
 
     signal.signal(signal.SIGTERM, stop)
     report("downloading")
+    if model.get("engine") == "softly":
+        errors = download_instant(report)
+        if not errors:
+            errors = use_model(model)
+        if errors:
+            report("failed", 0, errors[0])
+        else:
+            try:
+                os.remove(DOWNLOAD)
+            except OSError:
+                pass
+        return
     if model.get("engine") == "parakeet":
         # Voxtype's ONNX build fetches and checks its own model files.
         binary = onnx_binary()
@@ -982,6 +1143,60 @@ def download_model(model_id):
             pass
 
 
+def fetch_verified(url, sha256, dest, progress):
+    """Downloads to dest.part, checks the hash, then moves it into place."""
+    part = dest + ".part"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Softly/" + plugin_version() + " (Omarchy)"})
+        digest = hashlib.sha256()
+        with urllib.request.urlopen(req, timeout=30) as r, open(part, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            done, last = 0, -1
+            while True:
+                chunk = r.read(1 << 16)
+                if not chunk:
+                    break
+                f.write(chunk)
+                digest.update(chunk)
+                done += len(chunk)
+                step = int(done * 100 / total) if total else 0
+                if step != last:
+                    last = step
+                    progress(done / total if total else 0)
+        if digest.hexdigest() != sha256:
+            os.remove(part)
+            return "The download did not verify. Try again."
+        os.replace(part, dest)
+        return ""
+    except Exception as e:  # network, disk
+        try:
+            os.remove(part)
+        except OSError:
+            pass
+        return str(e)
+
+
+def download_instant(report):
+    """The engine first (small, and fails fast without npm), then the two models."""
+    if not speech_installed():
+        errors = install_speech()
+        if errors:
+            return errors
+    os.makedirs(SPEECH_MODELS, exist_ok=True)
+    total = sum(f["sizeMB"] for f in INSTANT_FILES)
+    before = 0.0
+    for f in INSTANT_FILES:
+        share = f["sizeMB"] / total
+        dest = os.path.join(SPEECH_MODELS, f["file"])
+        if not os.path.exists(dest):
+            error = fetch_verified(f["url"], f["sha256"], dest, lambda p, b=before, w=share: report("downloading", b + p * w))
+            if error:
+                return [error]
+        before += share
+    report("verifying", 1)
+    return []
+
+
 def set_language(code):
     if code not in [c for c, _ in LANGUAGES]:
         return ["Unknown language: " + code]
@@ -990,18 +1205,29 @@ def set_language(code):
         return [err or out or "Could not write the Voxtype config."]
     # Re-pick the current model: English and other languages use different
     # files. One on disk is switched to (and Voxtype restarted) straight away.
-    return choose_model(current_model_id(voxtype_get("whisper.model")) or "balanced")
+    current = current_model_id(voxtype_get("whisper.model")) or "balanced"
+    # Instant is English only; another language goes back to Voxtype's Balanced.
+    if current == "instant" and code != "en":
+        current = "balanced"
+    return choose_model(current)
 
 
 def restart():
+    # Softly's engine reads the vocabulary at the start of every dictation:
+    # nothing to restart, and Voxtype must stay off while it records.
+    if engine() == "softly":
+        return []
     code, _, err = run(["systemctl", "--user", "restart", "voxtype"], timeout=30)
     return [] if code == 0 else [err or "Could not restart Voxtype."]
 
 
 def state(errors=None):
     settings = read_settings()
-    _, active, _ = run(["systemctl", "--user", "is-active", "voxtype"])
-    code, daemon, _ = run(["voxtype", "status"])
+    _, active, _ = run(["systemctl", "--user", "is-active", engine_unit()])
+    if engine() == "softly":
+        code, daemon = 0, speech_daemon_state()
+    else:
+        code, daemon, _ = run(["voxtype", "status"])
     _, model, _ = run(["voxtype", "config", "get", "whisper.model"])
     errors = errors or []
     language = current_language()
@@ -1032,6 +1258,7 @@ def state(errors=None):
         "omarchyDictation": omarchy_dictation_info(),
         "glow": glow_state(),
         "microphone": microphone(),
+        "engine": engine(),
     }
 
 

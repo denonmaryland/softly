@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Instant, a new speech model: Softly's own engine instead of Voxtype.
+  NVIDIA Parakeet (Unified English 0.6B) through transcribe.cpp, decoded while
+  you talk, with Silero VAD dropping silence and Vulkan when there is a GPU;
+  the pipeline T3 Code uses. On this laptop 33 s of speech took 0.4 to 1 s
+  against 34 s for Voxtype's Accurate, and text is ready about 0.1 s after the
+  key is released. English only; the vocabulary goes in as Parakeet hot words,
+  and fixes, "submit" and the app-aware paste work as before. Picking it
+  downloads about 770 MB (engine and models, checksummed) and needs Node.js
+  and npm; it stops and disables Voxtype, and picking any other model brings
+  Voxtype back. While it is picked, Softly opens the microphone itself with
+  pw-record, only while you dictate.
+
 - Solid Glass, optional: while the Solid Glass material is on
   (~/.local/state/omarchy-solid-glass/tokens.json says so), the pill is a flat
   glass capsule (status dot, waveform, mono timer, round close button, and a
