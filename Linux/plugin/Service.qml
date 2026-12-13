@@ -69,7 +69,13 @@ Item {
     readonly property var glowActive: glowShuffle && shuffleLook && !previewing
         ? ({ enabled: glowConfig.enabled, style: glowConfig.style, look: shuffleLook })
         : glowConfig
+    // Whether the current shuffle look has been on screen since it was picked.
+    property bool shuffleShown: false
+    // Shows the glow as a dictation would, without recording (IPC glowTest).
+    property bool glowTest: false
     function pickShuffle() {
+        shuffleShown = false
+        if (!glowShuffle) return
         const all = Looks.ORDER
         if (!all.length) return
         const current = shuffleLook || glowConfig.look || ""
@@ -183,18 +189,21 @@ Item {
     Glow {
         id: glowItem
         enabled: root.glowEnabled
-        active: root.ownListening || root.starting || root.otherRecording
+        active: root.ownListening || root.starting || root.otherRecording || root.glowTest
         rms: root.ownListening ? root.rms : root.otherRms
         config: root.glowActive
         style: root.glowStyle
-        // Shuffle: once a dictation's glow has faded, the next look is picked,
-        // so the change never lands while the glow is on screen.
-        onActiveChanged: if (!active) shuffleNext.restart(); else shuffleNext.stop()
+        // Shuffle: the next look is picked the moment a dictation's glow has
+        // faded out (0.4 s), or when the next dictation starts while what is
+        // left of it is too faint to see a swap, so quick dictations in a row
+        // each get their own look.
+        onActiveChanged: {
+            if (!glowItem.active) return
+            if (root.shuffleShown && glowItem.presence < 0.25 && !root.previewing) root.pickShuffle()
+            root.shuffleShown = true
+        }
+        onPresenceChanged: if (glowItem.presence <= 0.001 && !glowItem.active && root.shuffleShown && !root.previewing) root.pickShuffle()
         ink: root.glass ? root.tok("primary", "#ebebeb") : Commons.Color.foreground
-    }
-    Timer {
-        id: shuffleNext; interval: 1500
-        onTriggered: if (!glowItem.active && !root.previewing) root.pickShuffle()
     }
     FileView {
         path: root.settingsPath
@@ -467,6 +476,8 @@ Item {
         function mediaHeld(): bool { return root.mediaHeld }
         // Shuffle's next look, as a dictation's end would pick it.
         function nextLook(): string { root.pickShuffle(); return root.shuffleLook }
+        function shuffleLook(): string { return root.glowShuffle ? root.shuffleLook : "" }
+        function glowTest(on: bool): string { root.glowTest = on; return root.glowActive.look || "" }
         function resumeMedia(): void { root.resumeMedia() }
         function cancel(): void { root.cancelNow() }
         // Called only after the output helper has retained a new clipboard transcript.
