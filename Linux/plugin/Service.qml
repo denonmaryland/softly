@@ -216,9 +216,26 @@ Item {
     // Music and videos pause while you talk (any MPRIS player: Spotify,
     // browsers, mpv) and pick up again when you stop. Only what Softly paused
     // resumes, so something you had paused yourself stays paused.
+    // Apps with no media controls (Ladybird, for one) cannot be paused from
+    // outside: bin/softly-media mutes their sound instead and unmutes it after.
     property var pausedPlayers: []
+    property bool mediaHeld: false
+    property string mediaNext: ""
+    function muteStreams(on) {
+        mediaNext = on ? "mute" : "unmute"
+        runMedia()
+    }
+    function runMedia() {
+        if (mediaProc.running || !mediaNext) return
+        mediaProc.command = [Qt.resolvedUrl("bin/softly-media").toString().replace("file://", ""), mediaNext]
+        mediaNext = ""
+        mediaProc.running = true
+    }
+    Process { id: mediaProc; onExited: root.runMedia() }
     function pauseMedia() {
-        if (!pauseMediaEnabled || pausedPlayers.length) return
+        if (!pauseMediaEnabled || mediaHeld) return
+        mediaHeld = true
+        muteStreams(true)
         const paused = []
         for (const player of (Mpris.players ? Mpris.players.values : [])) {
             if (!player || !player.isPlaying) continue
@@ -230,6 +247,9 @@ Item {
         pausedPlayers = paused
     }
     function resumeMedia() {
+        if (!mediaHeld) return
+        mediaHeld = false
+        muteStreams(false)
         const paused = pausedPlayers
         pausedPlayers = []
         for (const player of paused) {
@@ -420,6 +440,7 @@ Item {
         function toggle(): void { root.handle("toggle") }
         // What dictation does to music and videos, without recording; returns how many players it holds.
         function pauseMedia(): int { root.pauseMedia(); return root.pausedPlayers.length }
+        function mediaHeld(): bool { return root.mediaHeld }
         function resumeMedia(): void { root.resumeMedia() }
         function cancel(): void { root.cancelNow() }
         // Called only after the output helper has retained a new clipboard transcript.

@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Quiets what is playing while Softly listens, for apps with no media controls.
+
+Apps that show up as MPRIS players (Spotify, Chromium, Firefox, mpv) are
+paused by the shell itself. Others, Ladybird for one, cannot be paused from
+outside, so their sound is muted instead and unmuted afterwards:
+
+    softly-media mute     mute every stream that is playing now
+    softly-media unmute   unmute exactly the streams `mute` muted
+
+Only streams that are audible (playing, not already muted) are touched, and
+only those come back, so a stream you muted yourself stays muted. Softly's own
+sounds and the shell are left alone. What was muted is kept in
+$XDG_RUNTIME_DIR/softly/muted-streams.json until `unmute`.
+"""
+import json
+import os
+import subprocess
+import sys
+
+STATE = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "softly", "muted-streams.json")
+# Softly's start and stop sounds (pw-play) and the shell's own playback.
+OWN = {"pw-play", "quickshell", "qs", "omarchy-shell"}
+
+
+def pactl(*args):
+    try:
+        p = subprocess.run(["pactl", *args], capture_output=True, text=True, timeout=5)
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def streams():
+    code, out = pactl("-f", "json", "list", "sink-inputs")
+    if code != 0:
+        return []
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def own(stream):
+    props = stream.get("properties") or {}
+    names = {str(props.get(k, "")).lower() for k in ("application.name", "application.process.binary")}
+    return bool(names & OWN)
+
+
+def audible(stream):
+    return not stream.get("mute") and not stream.get("corked") and not own(stream)
+
+
+def read_state():
+    try:
+        with open(STATE) as f:
+            ids = json.load(f)
+        return [i for i in ids if isinstance(i, int)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def write_state(ids):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(ids, f)
+    os.replace(tmp, STATE)
+
+
+def mute():
+    held = read_state()
+    fresh = [s["index"] for s in streams() if isinstance(s.get("index"), int) and audible(s) and s["index"] not in held]
+    for index in fresh:
+        pactl("set-sink-input-mute", str(index), "1")
+    write_state(held + fresh)
+    return len(held + fresh)
+
+
+def unmute():
+    held = read_state()
+    live = {s.get("index"): s for s in streams()}
+    restored = 0
+    for index in held:
+        if index in live and live[index].get("mute"):
+            pactl("set-sink-input-mute", str(index), "0")
+            restored += 1
+    try:
+        os.remove(STATE)
+    except OSError:
+        pass
+    return restored
+
+
+def main(argv):
+    if len(argv) != 2 or argv[1] not in ("mute", "unmute"):
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
+        print("usage: softly-media mute|unmute", file=sys.stderr)
+        return 2
+    print(mute() if argv[1] == "mute" else unmute())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -7,6 +7,8 @@
   media player (MPRIS), through the shell, with no playerctl needed. Only what
   Softly paused resumes. On by default; "Pause media while dictating" in
   Voice settings turns it off. Instant had dropped Voxtype's pause_media.
+  Apps that cannot be paused from outside, Ladybird for one, are muted
+  instead and unmuted when you stop (bin/softly-media, through pactl).
 - The closing sound plays on the key press that stops listening, not when the
   pill leaves after the paste.
 - Instant, a new speech model: Softly's own engine instead of Voxtype.
