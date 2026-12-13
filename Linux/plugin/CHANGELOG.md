@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Shuffle for the recording glow: a different one of the 51 looks at random
+  every time you dictate, never the same twice in a row. Shuffle in the Glow
+  tab (a switch in the narrow panel), or `control.py glow shuffle on|off`.
+  The next look is picked after the glow has faded, so it never changes on
+  screen; previews from the gallery still show the look you click.
 - Music and videos pause while you dictate and resume when you stop, with any
   engine: Spotify, YouTube in the browser, mpv, anything that shows up as a
   media player (MPRIS), through the shell, with no playerctl needed. Only what

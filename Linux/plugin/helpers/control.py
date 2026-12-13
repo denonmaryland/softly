@@ -27,6 +27,7 @@
     control.py mode softly|omarchy [key] -> who owns the dictation keys (Omarchy 4.5+ only; softly.json)
     control.py teardown              -> undo setup (settings and vocabulary stay)
     control.py glow on|off           -> recording glow over the focused window (softly.json "glow")
+    control.py glow shuffle on|off   -> a different look at random every dictation
     control.py glow look <id>        -> pick a look from glow/Looks.js; drops custom tweaks
     control.py glow import           -> a look copied from the Glow Lab, as JSON on stdin
     control.py glow set <key> <value> -> tune the current look (strength 0.9, colA #aabbcc, edges all, ...)
@@ -679,6 +680,7 @@ def glow_state():
             "style": g.get("style") if g.get("style") in GLOW_STYLES else "glow",
             "look": look if isinstance(look, str) and GLOW_LOOK_RE.match(look) else "milk",
             "custom": bool(overrides),
+            "shuffle": g.get("shuffle") is True,
             "overrides": overrides}
 
 
@@ -1387,6 +1389,10 @@ def main(argv):
             save_glow(g)
         else:
             errors = ["Unknown glow look: " + argv[3]]
+    elif cmd == "glow" and len(argv) == 4 and argv[2] == "shuffle" and argv[3] in ("on", "off"):
+        g = glow_settings()
+        g["shuffle"] = argv[3] == "on"
+        save_glow(g)
     elif cmd == "glow" and len(argv) == 4 and argv[2] == "style":
         if argv[3] in GLOW_STYLES:
             g = glow_settings()

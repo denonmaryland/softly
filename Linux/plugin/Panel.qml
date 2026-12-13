@@ -41,6 +41,7 @@ Panel {
   // Recording glow (glow/Looks.js), stored in softly.json "glow".
   property bool glowEnabled: true
   property string glowLook: "milk"
+  property bool glowShuffle: false
   property bool glowCustom: false
   property var glowOverrides: ({})
   readonly property var glowResolved: Looks.resolve({ look: glowLook, overrides: glowOverrides })
@@ -242,7 +243,7 @@ Panel {
         setupRetry = !!(s.errors && s.errors.length) || !(setup && setup.complete)
       dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
       omarchyDictation = s.omarchyDictation || null
-      if (s.glow) { glowEnabled = s.glow.enabled !== false; glowLook = s.glow.look || "milk"; glowCustom = s.glow.custom === true; const o = s.glow.overrides || ({}); if (JSON.stringify(o) !== JSON.stringify(glowOverrides)) glowOverrides = o }
+      if (s.glow) { glowEnabled = s.glow.enabled !== false; glowLook = s.glow.look || "milk"; glowShuffle = s.glow.shuffle === true; glowCustom = s.glow.custom === true; const o = s.glow.overrides || ({}); if (JSON.stringify(o) !== JSON.stringify(glowOverrides)) glowOverrides = o }
       wideSetting = s.panelWide === true
       microphone = typeof s.microphone === "string" ? s.microphone : "Microphone"
       if (!expandedRead) { expandedRead = true; expanded = s.panelWide === true && !glass; if (setup && !setup.complete) page = "recent" }
@@ -302,6 +303,11 @@ Panel {
     message = ""
     send(["glow", on ? "on" : "off"])
     if (on) previewDelay.restart()
+  }
+  function setGlowShuffle(on) {
+    glowShuffle = on
+    message = ""
+    send(["glow", "shuffle", on ? "on" : "off"])
   }
   function setGlowLook(id) {
     if (id === glowLook && !glowCustom) { previewDelay.restart(); return }
@@ -808,9 +814,27 @@ Panel {
               anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(2)
               Text { text: "Looks"; color: root.fg; font.family: root.family; font.pixelSize: Style.space(28); font.weight: Font.Bold; font.letterSpacing: -0.4 }
-              Text { text: Looks.ORDER.length + " glows · click one to keep it and see it on your desktop"; color: root.fg; opacity: 0.55; font.family: root.family; font.pixelSize: Style.font.caption }
+              Text { text: root.glowShuffle ? "Shuffle is on · a different one of the " + Looks.ORDER.length + " glows every time you dictate" : Looks.ORDER.length + " glows · click one to keep it and see it on your desktop"; color: root.fg; opacity: 0.55; font.family: root.family; font.pixelSize: Style.font.caption }
+            }
+            // Shuffle: a random look every dictation instead of the one picked here.
+            Rectangle {
+              id: shuffleChip
+              anchors.right: searchBox.left; anchors.rightMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter
+              width: shuffleText.implicitWidth + Style.space(28); height: Style.space(36); radius: Style.space(10)
+              color: root.glowShuffle ? root.alphaOf(root.accent, 0.22) : (shuffleMouse.containsMouse ? root.alphaOf(root.fg, 0.08) : root.alphaOf(root.fg, 0.05))
+              border.width: 1; border.color: root.glowShuffle ? root.accent : root.alphaOf(root.fg, 0.12)
+              Text {
+                id: shuffleText
+                anchors.centerIn: parent
+                text: "󰒟  Shuffle"
+                color: root.fg; opacity: root.glowShuffle ? 1 : 0.75
+                font.family: root.family; font.pixelSize: Style.font.body
+                font.weight: root.glowShuffle ? Font.DemiBold : Font.Normal
+              }
+              MouseArea { id: shuffleMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.setGlowShuffle(!root.glowShuffle) }
             }
             Rectangle {
+              id: searchBox
               anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
               width: Style.space(260); height: Style.space(36); radius: Style.space(10)
               color: root.alphaOf(root.fg, 0.05)
@@ -828,6 +852,15 @@ Panel {
                 Text { visible: !searchField.text; text: "Search looks"; color: root.fg; opacity: 0.45; font: searchField.font }
               }
             }
+          }
+
+          SwitchRow {
+            visible: !root.expanded
+            width: parent.width
+            title: "Shuffle looks"
+            caption: "A different glow at random every time you dictate"
+            checked: root.glowShuffle
+            onToggled: root.setGlowShuffle(!root.glowShuffle)
           }
 
           // Categories

@@ -9,6 +9,7 @@ import qs.Commons as Commons
 import "Controller.js" as Keys
 import "Themes.js" as Themes
 import "glow"
+import "glow/Looks.js" as Looks
 
 Item {
     id: root
@@ -62,6 +63,20 @@ Item {
     readonly property string settingsPath: ((Quickshell.env("XDG_CONFIG_HOME") || "").startsWith("/") ? Quickshell.env("XDG_CONFIG_HOME") : Quickshell.env("HOME") + "/.config") + "/omarchy/softly.json"
     // Recording glow (glow/Glow.qml): on unless turned off in the panel.
     property var glowConfig: ({})
+    // "Shuffle" in the Glow tab: a different look, at random, every dictation.
+    property bool glowShuffle: false
+    property string shuffleLook: ""
+    readonly property var glowActive: glowShuffle && shuffleLook && !previewing
+        ? ({ enabled: glowConfig.enabled, style: glowConfig.style, look: shuffleLook })
+        : glowConfig
+    function pickShuffle() {
+        const all = Looks.ORDER
+        if (!all.length) return
+        const current = shuffleLook || glowConfig.look || ""
+        let next = current
+        while (all.length > 1 && next === current) next = all[Math.floor(Math.random() * all.length)]
+        shuffleLook = next
+    }
     // The pill is optional: off, dictation still runs, sounds still play and
     // the glow alone shows that Softly is listening.
     property bool pillEnabled: true
@@ -112,6 +127,8 @@ Item {
             const g = s.glow && typeof s.glow === "object" ? s.glow : {}
             root.glowEnabled = g.enabled !== false
             root.glowConfig = g
+            root.glowShuffle = g.shuffle === true
+            if (root.glowShuffle && !root.shuffleLook) root.pickShuffle()
             root.glowStyle = g.style === "rim" ? "rim" : "glow"
             root.dictationMode = s.dictationMode === "omarchy" ? "omarchy" : "softly"
             root.engine = s.engine === "softly" ? "softly" : "voxtype"
@@ -168,9 +185,16 @@ Item {
         enabled: root.glowEnabled
         active: root.ownListening || root.starting || root.otherRecording
         rms: root.ownListening ? root.rms : root.otherRms
-        config: root.glowConfig
+        config: root.glowActive
         style: root.glowStyle
+        // Shuffle: once a dictation's glow has faded, the next look is picked,
+        // so the change never lands while the glow is on screen.
+        onActiveChanged: if (!active) shuffleNext.restart(); else shuffleNext.stop()
         ink: root.glass ? root.tok("primary", "#ebebeb") : Commons.Color.foreground
+    }
+    Timer {
+        id: shuffleNext; interval: 1500
+        onTriggered: if (!glowItem.active && !root.previewing) root.pickShuffle()
     }
     FileView {
         path: root.settingsPath
@@ -441,6 +465,8 @@ Item {
         // What dictation does to music and videos, without recording; returns how many players it holds.
         function pauseMedia(): int { root.pauseMedia(); return root.pausedPlayers.length }
         function mediaHeld(): bool { return root.mediaHeld }
+        // Shuffle's next look, as a dictation's end would pick it.
+        function nextLook(): string { root.pickShuffle(); return root.shuffleLook }
         function resumeMedia(): void { root.resumeMedia() }
         function cancel(): void { root.cancelNow() }
         // Called only after the output helper has retained a new clipboard transcript.
@@ -464,7 +490,7 @@ Item {
                 processingMix: root.processingMix, completionMix: root.completionMix, glyph: glyph.shape,
                 previewing: root.previewing, panelVisible: root.pillLive, starting: root.starting, pressedAt: root.pressedAt, glowOnset: glowItem.onset, soundsEnabled: root.soundsEnabled, tapToStart: root.tapToStart, pillTheme: root.pillTheme, elapsed: root.elapsed, rms: root.rms,
                 background: root.background.toString(), accent: root.accent.toString(),
-                glowEnabled: root.glowEnabled, glowStyle: root.glowStyle, glass: root.glass, glowLook: root.glowConfig.look || "milk", otherBackend: root.watchOther ? root.omarchyBackend : "", otherRecording: root.otherRecording})
+                glowEnabled: root.glowEnabled, glowStyle: root.glowStyle, glass: root.glass, glowLook: root.glowActive.look || "milk", glowShuffle: root.glowShuffle, otherBackend: root.watchOther ? root.omarchyBackend : "", otherRecording: root.otherRecording})
         }
     }
     Timer { id: previewProcessing; interval: 3200; onTriggered: { if (root.previewing) root.displayState = "transcribing" } }
