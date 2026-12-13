@@ -29,7 +29,7 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
 
     // One dictation at a time.
     private var session: Session?
-    private var stream: Stream?
+    private var stream: TranscribeCpp.Stream?
     private var gate = SpeechGate()
     private var options = RunOptions()
     private var useVad = false
