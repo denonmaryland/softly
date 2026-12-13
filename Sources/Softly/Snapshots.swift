@@ -38,7 +38,9 @@ enum TranscribeCheck {
         let args = CommandLine.arguments
         guard let flag = args.firstIndex(of: "--transcribe"), flag + 1 < args.count else { return false }
         let url = URL(fileURLWithPath: args[flag + 1])
+        if args.contains("--instant") { return instant(url) }
         Task {
+            let started = Date()
             let parakeet = ParakeetTranscriber()
             let status = await withCheckedContinuation { done in
                 parakeet.load(from: url) { done.resume(returning: $0) }
@@ -47,10 +49,40 @@ enum TranscribeCheck {
                 print("not ready: \(status)")
                 exit(1)
             }
+            let loaded = Date()
             if let result = await parakeet.compare(samples) {
                 print("RAW:     \(result.raw)")
                 print("BOOSTED: \(result.boosted ?? "(no vocabulary)")")
             }
+            print(String(format: "load %.2f s, %.1f s of audio transcribed in %.2f s", loaded.timeIntervalSince(started),
+                         Double(samples.count) / 16_000, Date().timeIntervalSince(loaded)))
+            exit(0)
+        }
+        return true
+    }
+
+    /// `Softly --transcribe <file> --instant`: the Instant model, offline and
+    /// then streamed at microphone pace, with the time left after "stop".
+    private static func instant(_ url: URL) -> Bool {
+        Task {
+            let started = Date()
+            let instant = InstantTranscriber()
+            let status = await withCheckedContinuation { done in
+                instant.load(from: url) { done.resume(returning: $0) }
+            }
+            guard status == .ready, let samples = readAudio(url) else {
+                print("not ready: \(status)")
+                exit(1)
+            }
+            print(String(format: "load %.2f s on %@", Date().timeIntervalSince(started), instant.backend))
+            let offlineStart = Date()
+            let offline = await withCheckedContinuation { done in
+                instant.transcribe(samples, context: "") { done.resume(returning: $0) }
+            }
+            print(String(format: "OFFLINE (%.2f s for %.1f s): %@", Date().timeIntervalSince(offlineStart),
+                         Double(samples.count) / 16_000, offline ?? "(nothing)"))
+            let streamed = await instant.streamTimed(samples, vocabulary: Settings.vocabulary)
+            print(String(format: "STREAMED (%.3f s after stop): %@", streamed.afterStop, streamed.text ?? "(nothing)"))
             exit(0)
         }
         return true

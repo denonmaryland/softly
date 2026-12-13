@@ -252,3 +252,74 @@ final class ChunkingTests: XCTestCase {
         XCTAssertNil(Chunking.join([nil, ""]))
     }
 }
+
+final class SpeechGateTests: XCTestCase {
+    // Frames of 512 samples; each frame's samples equal its index, so the
+    // output shows exactly which frames passed.
+    private func frames(_ range: Range<Int>) -> [Float] {
+        range.flatMap { Array(repeating: Float($0), count: 512) }
+    }
+    private func kept(_ pcm: [Float]) -> [Int] {
+        stride(from: 0, to: pcm.count, by: 512).map { Int(pcm[$0]) }
+    }
+
+    func testSilenceAloneFeedsNothing() throws {
+        var gate = SpeechGate()
+        gate.append(frames(0..<60))
+        try gate.score(firstFrame: 0, Array(repeating: 0.05, count: 60))
+        XCTAssertEqual(gate.take(), [])
+        XCTAssertEqual(gate.take(final: true), [])
+    }
+
+    func testSpeechPassesWithLeadInAndTail() throws {
+        var gate = SpeechGate()
+        // 30 silent frames, 10 voiced, then 100 silent.
+        let probs = Array(repeating: Float(0.05), count: 30) + Array(repeating: 0.9, count: 10) + Array(repeating: 0.05, count: 100)
+        gate.append(frames(0..<140))
+        try gate.score(firstFrame: 0, probs)
+        let out = kept(gate.take(final: true))
+        // Onset confirms on the 2nd voiced frame (31): 15 frames of lead-in before it.
+        XCTAssertEqual(out.first, 16)
+        // 52 frames of tail after the last voiced frame (39), then silence is held back.
+        XCTAssertEqual(out.last, 39 + 52)
+        XCTAssertEqual(out, Array(16...91))
+    }
+
+    func testFramesAreFedOnceAcrossCalls() throws {
+        var gate = SpeechGate()
+        var fed: [Int] = []
+        for chunk in 0..<14 {
+            let range = (chunk * 10)..<(chunk * 10 + 10)
+            gate.append(frames(range))
+            try gate.score(firstFrame: range.lowerBound, range.map { (20..<60).contains($0) ? 0.9 : 0.05 })
+            fed += kept(gate.take(final: chunk == 13))
+        }
+        XCTAssertEqual(fed, Array(Set(fed)).sorted(), "no frame twice, in order")
+        XCTAssertEqual(fed.first, 6)
+        XCTAssertEqual(fed.last, 59 + 52)
+    }
+
+    func testAShortWordBeforeOnsetIsKeptAtTheEnd() throws {
+        var gate = SpeechGate()
+        gate.append(frames(0..<20))
+        try gate.score(firstFrame: 0, Array(repeating: 0.05, count: 19) + [0.9])
+        XCTAssertEqual(kept(gate.take()), [])
+        XCTAssertFalse(gate.take(final: true).isEmpty)
+    }
+
+    func testWithoutSileroEverythingPasses() {
+        var gate = SpeechGate(filterSilence: false)
+        gate.append(frames(0..<5) + [1, 2, 3])
+        gate.scoreAll(final: false)
+        XCTAssertEqual(gate.take().count, 5 * 512)
+        gate.scoreAll(final: true)
+        XCTAssertEqual(gate.take(final: true), [1, 2, 3])
+    }
+
+    func testOutOfOrderScoresAreRefused() {
+        var gate = SpeechGate()
+        gate.append(frames(0..<4))
+        XCTAssertThrowsError(try gate.score(firstFrame: 2, [0.5]))
+        XCTAssertThrowsError(try gate.score(firstFrame: 0, [.nan]))
+    }
+}

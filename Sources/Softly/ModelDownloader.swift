@@ -32,15 +32,43 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
             return
         }
         self.model = model
-        lastStep = -1
         state = .downloading(0)
-        let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+        guard let file = nextFile(for: model) else {
+            finished(model)
+            return
+        }
+        fetch(file, for: model)
+    }
+
+    /// The next file the model still needs: Instant has two (Parakeet, then
+    /// Silero), every other model one, the one for the current language.
+    private func nextFile(for model: SpeechModel) -> SpeechModel.File? {
+        let files = model.engine == .instant ? SpeechModel.instantFiles : [model.file]
+        return files.first { !FileManager.default.fileExists(atPath: SpeechModel.url(of: $0).path) }
+    }
+
+    private func fetch(_ file: SpeechModel.File, for model: SpeechModel) {
+        lastStep = -1
+        let session = self.session ?? URLSession(configuration: .default, delegate: self, delegateQueue: nil)
         self.session = session
-        // The file for the current language; both names travel with the task.
-        let task = session.downloadTask(with: model.file.url)
-        task.taskDescription = model.id + "|" + model.file.name
+        // Both names travel with the task.
+        let task = session.downloadTask(with: file.url)
+        task.taskDescription = model.id + "|" + file.name
         self.task = task
         task.resume()
+    }
+
+    /// One file is in place: fetch the next one, or hand the model over.
+    private func finished(_ model: SpeechModel) {
+        guard self.model == model else { return }
+        if let next = nextFile(for: model) {
+            state = .downloading(0)
+            fetch(next, for: model)
+            return
+        }
+        self.model = nil
+        state = .idle
+        onComplete(model)
     }
 
     private var parakeetTask: Task<Void, Never>?
@@ -112,11 +140,7 @@ final class ModelDownloader: NSObject, URLSessionDownloadDelegate {
             let destination = Settings.modelDirectory.appendingPathComponent(file.name)
             try? fm.removeItem(at: destination)
             try fm.moveItem(at: staging, to: destination)
-            Task { @MainActor in
-                self.model = nil
-                self.state = .idle
-                self.onComplete(model)
-            }
+            Task { @MainActor in self.finished(model) }
         } catch {
             try? fm.removeItem(at: staging)
             Task { @MainActor in self.state = .failed(error.localizedDescription) }

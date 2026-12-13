@@ -30,6 +30,13 @@ if [[ ! -d $FRAMEWORK ]]; then
 fi
 [[ -d $FRAMEWORK ]] || { echo "whisper.framework not found" >&2; exit 1; }
 cp -R "$FRAMEWORK" "$APP/Contents/Frameworks/"
+# transcribe.cpp (the Instant model) ships the same way.
+TRANSCRIBE="$BIN/CTranscribe.framework"
+if [[ ! -d $TRANSCRIBE ]]; then
+  TRANSCRIBE=$(find .build/artifacts -type d -path '*macos-arm64_x86_64/CTranscribe.framework' | head -1)
+fi
+[[ -d $TRANSCRIBE ]] || { echo "CTranscribe.framework not found" >&2; exit 1; }
+cp -R "$TRANSCRIBE" "$APP/Contents/Frameworks/"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Sounds/*.wav "$APP/Contents/Resources/"
 # SwiftPM resource bundles (FluidAudio's) are found through Bundle.main.resourceURL.
@@ -38,6 +45,7 @@ for bundle in "$BIN"/*.bundle; do
 done
 
 codesign --force --sign "$IDENTITY" "$APP/Contents/Frameworks/whisper.framework"
+codesign --force --sign "$IDENTITY" "$APP/Contents/Frameworks/CTranscribe.framework"
 if [[ $IDENTITY == "-" ]]; then
   # An ad-hoc signature's default designated requirement is the binary's hash,
   # so macOS ties Input Monitoring and Accessibility grants to one exact build

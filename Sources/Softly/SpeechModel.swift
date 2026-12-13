@@ -11,13 +11,15 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
         let name: String
         let sha256: String
         let sizeMB: Int
+        /// Where the file comes from when it is not a whisper.cpp model.
+        var source: URL? = nil
 
         var url: URL {
-            URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(name)")!
+            source ?? URL(string: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/\(name)")!
         }
     }
 
-    enum Engine: Sendable { case whisper, parakeet }
+    enum Engine: Sendable { case whisper, parakeet, instant }
 
     let id: String
     let name: String
@@ -49,7 +51,17 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
                            english: files, multilingual: files, engine: .parakeet)
     }()
 
-    static let all = [fast, balanced, accurate, parakeet]
+    /// Parakeet Unified through transcribe.cpp on Metal, decoded while you
+    /// talk with Silero VAD gating silence: what T3 Code's dictation runs.
+    /// English only; the vocabulary goes in as Parakeet hot words.
+    static let instant = SpeechModel(
+        id: "instant", name: "Instant", detail: "Decodes while you talk. Fastest and most accurate in English.",
+        english: InstantTranscriber.modelFile, multilingual: InstantTranscriber.modelFile, engine: .instant)
+
+    /// Every file the Instant model needs, model first.
+    static let instantFiles = [InstantTranscriber.modelFile, InstantTranscriber.vadFile]
+
+    static let all = [fast, balanced, accurate, parakeet, instant]
 
     static func with(id: String) -> SpeechModel {
         all.first { $0.id == id } ?? balanced
@@ -59,7 +71,7 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
 
     /// Any model file by name, for a download that finishes later.
     static func file(named name: String) -> File? {
-        all.filter { $0.engine == .whisper }.flatMap { [$0.english, $0.multilingual] }.first { $0.name == name }
+        (all.filter { $0.engine == .whisper }.flatMap { [$0.english, $0.multilingual] } + instantFiles).first { $0.name == name }
     }
 
     /// The file this model needs for the language setting.
@@ -82,6 +94,10 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
     var fileURL: URL { Self.url(of: file) }
 
     var isDownloaded: Bool {
-        engine == .parakeet ? ParakeetTranscriber.modelsReady : FileManager.default.fileExists(atPath: fileURL.path)
+        switch engine {
+        case .parakeet: return ParakeetTranscriber.modelsReady
+        case .instant: return Self.instantFiles.allSatisfy { FileManager.default.fileExists(atPath: Self.url(of: $0).path) }
+        case .whisper: return FileManager.default.fileExists(atPath: fileURL.path)
+        }
     }
 }

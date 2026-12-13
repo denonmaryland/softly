@@ -19,9 +19,32 @@ let package = Package(
             url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-b5454-xcframework.zip",
             checksum: "e57f8c48933000acabc13bb913fbe82805d483a2deff692cc6738836bd92393b"
         ),
+        // transcribe.cpp with Metal (release v0.6.0, 2026-12-07): the engine
+        // behind the Instant model, Parakeet Unified streamed while you talk,
+        // as T3 Code runs it. A dynamic framework, embedded like whisper's.
+        .binaryTarget(
+            name: "CTranscribe",
+            url: "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/TranscribeCpp.xcframework.zip",
+            checksum: "f28118bb9223a5165319fff039af5ba0c8d645b55840ea9644c7d9ca88363ccd"
+        ),
+        // transcribe.cpp's own Swift wrapper (bindings/swift at v0.6.0, MIT),
+        // vendored until its SwiftPM mirror is published.
+        .target(
+            name: "TranscribeCpp",
+            dependencies: ["CTranscribe"],
+            exclude: ["LICENSE"],
+            linkerSettings: [
+                .linkedLibrary("c++"),
+                .linkedLibrary("z"),
+                .linkedFramework("Accelerate"),
+                .linkedFramework("Foundation"),
+                .linkedFramework("Metal"),
+                .linkedFramework("MetalKit"),
+            ]
+        ),
         .executableTarget(
             name: "Softly",
-            dependencies: ["DictationCore", "whisper", .product(name: "FluidAudio", package: "FluidAudio")],
+            dependencies: ["DictationCore", "whisper", "TranscribeCpp", .product(name: "FluidAudio", package: "FluidAudio")],
             linkerSettings: [
                 // whisper.framework is embedded in Contents/Frameworks by scripts/build-app.sh.
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),

@@ -20,6 +20,10 @@ final class DictationEngine {
     private let recorder = AudioRecorder()
     private let whisper = Transcriber()
     private let parakeet = ParakeetTranscriber()
+    private let instant = InstantTranscriber()
+    /// Instant decodes as audio arrives: every 100 ms the new samples go in.
+    private var feedTimer: Timer?
+    private var streaming: Bool { transcriber === instant }
     /// The engine the current speech model uses; set by loadModel.
     private var transcriber: SpeechBackend
     private var capTimer: Timer?
@@ -35,7 +39,8 @@ final class DictationEngine {
 
     init(pill: PillModel) {
         self.pill = pill
-        transcriber = SpeechModel.current.engine == .parakeet ? parakeet : whisper
+        transcriber = whisper
+        transcriber = backend(for: SpeechModel.current)
         pill.levelSource = { [recorder] in recorder.currentRMS }
         pill.onCancelClick = { [weak self] in self?.cancelNow() }
         // Input device changed mid-recording: keep what was captured and transcribe it.
@@ -45,7 +50,7 @@ final class DictationEngine {
     func loadModel() {
         modelStatus = .loading
         onStatusChange()
-        let next: SpeechBackend = SpeechModel.current.engine == .parakeet ? parakeet : whisper
+        let next = backend(for: SpeechModel.current)
         if next !== transcriber { transcriber.unload() }
         transcriber = next
         transcriber.load(from: Settings.modelURL) { status in
@@ -53,6 +58,14 @@ final class DictationEngine {
                 self?.modelStatus = status
                 self?.onStatusChange()
             }
+        }
+    }
+
+    private func backend(for model: SpeechModel) -> SpeechBackend {
+        switch model.engine {
+        case .whisper: return whisper
+        case .parakeet: return parakeet
+        case .instant: return instant
         }
     }
 
@@ -140,11 +153,30 @@ final class DictationEngine {
         committed = 0
         chunkInFlight = false
         chunkTimer?.invalidate()
+        feedTimer?.invalidate()
+        if streaming {
+            instant.begin(vocabulary: Settings.vocabulary)
+            let feed = Timer(timeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated { [weak self] in self?.feedAhead() }
+            }
+            RunLoop.main.add(feed, forMode: .common)
+            feedTimer = feed
+            return
+        }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { [weak self] in self?.transcribeAhead() }
         }
         RunLoop.main.add(timer, forMode: .common)
         chunkTimer = timer
+    }
+
+    /// Instant: hands the engine what was captured since the last call.
+    private func feedAhead() {
+        guard state == .recording else { return }
+        let pending = recorder.pending(from: committed)
+        guard !pending.isEmpty else { return }
+        committed += pending.count
+        instant.feed(pending)
     }
 
     /// Once a second while recording: when enough audio has piled up and
@@ -181,11 +213,30 @@ final class DictationEngine {
         guard state == .recording else { return }
         capTimer?.invalidate()
         chunkTimer?.invalidate()
+        feedTimer?.invalidate()
         let (samples, peak) = recorder.stop()
         MediaPauser.shared.resume()
         state = .transcribing
         _ = controller.send(.reset, now: PillModel.now, state: state)
         pill.setDisplay(.transcribing)
+
+        if streaming {
+            // Too short or silent: nothing to say, and nothing is pasted.
+            guard Double(samples.count) / 16_000 >= Settings.minimumSpeech, peak >= Settings.silenceRMS else {
+                instant.cancel()
+                finish(nil)
+                return
+            }
+            if committed < samples.count { instant.feed(Array(samples[committed...])) }
+            let token = session
+            instant.finish { text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.session == token, self.state == .transcribing else { return }
+                    self.finish(text)
+                }
+            }
+            return
+        }
 
         // Too short, or silent: Whisper tends to invent text for silence.
         guard Double(samples.count) / 16_000 >= Settings.minimumSpeech, peak >= Settings.silenceRMS else {
@@ -256,6 +307,8 @@ final class DictationEngine {
         session += 1
         capTimer?.invalidate()
         chunkTimer?.invalidate()
+        feedTimer?.invalidate()
+        if streaming { instant.cancel() }
         if state == .recording {
             recorder.stop()
             MediaPauser.shared.resume()
