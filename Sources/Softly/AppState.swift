@@ -20,6 +20,9 @@ final class AppState: ObservableObject {
     @Published var pauseMedia = Settings.pauseMedia {
         didSet { Settings.pauseMedia = pauseMedia }
     }
+    @Published var cleanUpSpeech = Settings.cleanUpSpeech {
+        didSet { Settings.cleanUpSpeech = cleanUpSpeech }
+    }
     @Published var tapToStart = Settings.tapToStart {
         didSet { Settings.tapToStart = tapToStart }
     }

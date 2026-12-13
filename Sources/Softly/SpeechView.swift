@@ -26,6 +26,20 @@ struct SpeechView: View {
                 languages
             }
 
+            if state.speechModel == SpeechModel.instant.id {
+                GallerySection(title: "Clean up what I say", detail: "Instant, like T3 Code.") {
+                    HStack(spacing: 24) {
+                        (Text("Drops “um”, false starts and repeats; fixes punctuation, capitals and numbers. ")
+                            + Text("“um send it at five thirty” → “Send it at 5:30.”").foregroundColor(.secondary))
+                            .font(.system(size: 14))
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        GallerySwitch(label: "Clean up what I say", isOn: $state.cleanUpSpeech)
+                    }
+                }
+            }
+
             GallerySection(title: "Say “submit”", detail: "For agents and chats.") {
                 HStack(spacing: 24) {
                     (Text("End with “submit” and Softly presses Enter after pasting. ")

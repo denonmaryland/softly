@@ -45,6 +45,7 @@ let package = Package(
         .executableTarget(
             name: "Softly",
             dependencies: ["DictationCore", "whisper", "TranscribeCpp", .product(name: "FluidAudio", package: "FluidAudio")],
+            exclude: ["Cleanup/LICENSE"],
             linkerSettings: [
                 // whisper.framework is embedded in Contents/Frameworks by scripts/build-app.sh.
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),

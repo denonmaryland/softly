@@ -60,6 +60,8 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
                     backend = loaded.backend
                 }
                 if vad == nil { loadVad() }
+                // The cleanup model: downloaded once (~30 MB, checksummed) and warmed in the background.
+                if Settings.cleanUpSpeech { CleanupV3Engine.shared.prepare() }
                 completion(.ready)
             } catch {
                 NSLog("Softly Instant: model failed to load: \(error)")
@@ -148,8 +150,22 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
             }
             closeStream()
             guard token == generation else { return }
-            completion(Self.finished(text))
+            let heard = Self.finished(text)
+            guard let heard, Settings.cleanUpSpeech else { completion(heard); return }
+            Task {
+                let cleaned = await Self.cleanedUp(heard)
+                completion(cleaned)
+            }
         }
+    }
+
+    /// T3 Code's pass after transcription: the cleanup model's text when it
+    /// answers within its budget (350 ms, more for long text), what Parakeet
+    /// heard otherwise. Vocabulary words are protected from deletion.
+    static func cleanedUp(_ heard: String) async -> String {
+        guard let cleaned = await CleanupV3Engine.shared.clean(heard, engine: .parakeetV2, style: .polished,
+                                                               protectedTerms: Settings.vocabulary) else { return heard }
+        return finished(cleaned) ?? heard
     }
 
     /// Cleaned like every engine's text; streaming leaves the last sentence open, so it is closed.

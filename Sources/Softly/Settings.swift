@@ -49,6 +49,13 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "pauseMedia") }
     }
 
+    /// Instant's cleanup pass (Hex's cleanup tagger, as T3 Code runs it):
+    /// fillers, false starts and repeats out, punctuation, capitals and numbers fixed.
+    static var cleanUpSpeech: Bool {
+        get { UserDefaults.standard.object(forKey: "cleanUpSpeech") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "cleanUpSpeech") }
+    }
+
     /// Tap once to start hands-free and again to finish. Off is hold-only.
     static var tapToStart: Bool {
         get { UserDefaults.standard.object(forKey: "tapToStart") as? Bool ?? true }
