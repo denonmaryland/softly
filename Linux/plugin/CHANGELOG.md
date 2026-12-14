@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Say "scratch that" to take back the sentence you just said: "Send it
+  Tuesday. Scratch that. Send it Wednesday." pastes "Send it Wednesday."
+  Mid-sentence it drops the sentence so far. Works with every model (Voice ›
+  "Say “scratch that” to undo", on by default); with Instant it is settled
+  before and after the cleanup pass.
 - Omarchy's own dictation keys (Alt + Space, Right Alt, F9, Super + Ctrl + X)
   work with Instant. While Instant is picked, Softly stands in for Voxtype as
   Omarchy's dictation backend (an omarchy-dictation-softly adapter and a

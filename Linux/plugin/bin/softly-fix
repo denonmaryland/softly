@@ -103,6 +103,46 @@ def tidy(text, original):
     return s
 
 
+# "Scratch that": the same rule as scratchThat in speech/softly-speech.mjs
+# and ScratchThat.swift on the Mac (shared cases: tests/scratch_that_cases.json).
+CUE = re.compile(r"\bscratch that\b", re.I)
+LEAD_IN = re.compile(r"(?:^|[\s,])(?:actually|no|oh|okay|ok|wait|sorry|um|uh)[,.]?\s*$", re.I)
+TERMINATOR = re.compile(r"[.!?\u2026][\"'\u201d\u2019)]*$")
+SET_OFF_BEFORE = re.compile(r"(^|[.!?\u2026,;:][\"'\u201d\u2019)]*)\s*((?:actually|no|oh|okay|ok|wait|sorry|um|uh)[,.]?\s*)*$", re.I)
+SET_OFF_AFTER = re.compile(r"^\s*([.!?,;:\u2026]|$)")
+
+
+def scratch_that(text, mid_sentence=True):
+    """Throws away what came before a "scratch that" set off by punctuation:
+    after a full stop the sentence just said, mid-sentence (when
+    mid_sentence) the sentence so far. "The scratch that cat made" stays."""
+    out, start = text, 0
+    while True:
+        m = CUE.search(out, start)
+        if not m:
+            return out
+        before, after = out[:m.start()], out[m.end():]
+        if not SET_OFF_BEFORE.search(before) or not SET_OFF_AFTER.match(after):
+            start = m.end()
+            continue
+        before = re.sub(r"[\s,;:]+$", "", before)
+        while LEAD_IN.search(before):
+            before = re.sub(r"[\s,;:]+$", "", LEAD_IN.sub("", before))
+        at_start = before == "" or bool(TERMINATOR.search(before))
+        if not at_start and not mid_sentence:
+            start = m.end()
+            continue
+        body = TERMINATOR.sub("", before) if at_start else before
+        cut = max(body.rfind(t) for t in ".!?\u2026")
+        closer = re.match(r"[\"'\u201d\u2019)]*", body[cut + 1:]).group(0) if cut >= 0 else ""
+        kept = (body[:cut + 1] + closer).strip() if cut >= 0 else ""
+        after = re.sub(r"^[\s.!?,;:\u2026]+", "", after)
+        if after:
+            after = after[0].upper() + after[1:]
+        out = kept + " " + after if kept and after else kept or after
+        start = len(kept)
+
+
 def main():
     text = sys.stdin.read()
     try:
@@ -111,7 +151,10 @@ def main():
         pass
     try:
         settings = load_settings()
-        out = apply(text.strip(), load_rules(settings))
+        out = text.strip()
+        if settings.get("scratchThat") is not False:
+            out = scratch_that(out)
+        out = apply(out, load_rules(settings))
         if settings.get("submitWord") is True:
             out, submit = split_submit(out)
             if submit:

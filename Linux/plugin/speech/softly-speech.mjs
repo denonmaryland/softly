@@ -113,6 +113,48 @@ function loadCleanup() {
   return cleanupLoading;
 }
 
+// ---------- "scratch that" ----------
+
+const CUE = /\bscratch that\b/gi;
+const LEAD_IN = /(?:^|[\s,])(?:actually|no|oh|okay|ok|wait|sorry|um|uh)[,.]?\s*$/i;
+const TERMINATOR = /[.!?\u2026]["'\u201d\u2019)]*$/;
+
+/**
+ * "Scratch that" throws away what came before it: after a full stop, the
+ * sentence just said; mid-sentence (only with `midSentence`, when no cleanup
+ * model has had its say), the sentence so far. The cue counts only when
+ * punctuation or the text's edge sets it off, so "the scratch that cat made"
+ * stays. Mirrors ScratchThat.swift and bin/softly-fix.
+ */
+export function scratchThat(text, { midSentence = true } = {}) {
+  let out = text;
+  for (let from = 0; ;) {
+    CUE.lastIndex = from;
+    const m = CUE.exec(out);
+    if (!m) return out;
+    let before = out.slice(0, m.index);
+    let after = out.slice(m.index + m[0].length);
+    const setOffBefore = /(^|[.!?\u2026,;:]["'\u201d\u2019)]*)\s*((?:actually|no|oh|okay|ok|wait|sorry|um|uh)[,.]?\s*)*$/i.test(before);
+    const setOffAfter = /^\s*([.!?,;:\u2026]|$)/.test(after);
+    if (!setOffBefore || !setOffAfter) { from = m.index + m[0].length; continue; }
+    // Lead-ins ("Actually, scratch that") go with the cue.
+    before = before.replace(/[\s,;:]+$/, "");
+    while (LEAD_IN.test(before)) before = before.replace(LEAD_IN, "").replace(/[\s,;:]+$/, "");
+    const atSentenceStart = before === "" || TERMINATOR.test(before);
+    if (!atSentenceStart && !midSentence) { from = m.index + m[0].length; continue; }
+    // Drop the last sentence (complete or not) before the cue.
+    const body = atSentenceStart ? before.replace(TERMINATOR, "") : before;
+    const cut = Math.max(...[".", "!", "?", "\u2026"].map((t) => body.lastIndexOf(t)));
+    // A closing quote or bracket after that stop stays with the kept text.
+    const closer = cut < 0 ? "" : /^["'\u201d\u2019)]*/.exec(body.slice(cut + 1))[0];
+    const kept = cut < 0 ? "" : (body.slice(0, cut + 1) + closer).trim();
+    after = after.replace(/^[\s.!?,;:\u2026]+/, "");
+    if (after) after = after[0].toUpperCase() + after.slice(1);
+    out = kept && after ? kept + " " + after : kept || after;
+    from = kept.length;
+  }
+}
+
 /**
  * Fillers, false starts and spoken corrections out; punctuation, casing and
  * numbers fixed; the vocabulary protected. T3 keeps the model's answer only
@@ -120,13 +162,19 @@ function loadCleanup() {
  * word-list filler removal otherwise.
  */
 export async function tidy(text, words = [], tagger = cleanup) {
-  if (readSettings().removeFillerWords === false) return finishSentence(text);
+  const settings = readSettings();
+  const scratch = settings.scratchThat !== false;
+  // A "scratch that" after a full stop is settled first; one mid-sentence is
+  // left to the cleanup model, which reads it in context, then backstopped.
+  if (scratch) text = scratchThat(text, { midSentence: false });
+  const done = (t) => finishSentence(scratch ? scratchThat(t) : t);
+  if (settings.removeFillerWords === false) return done(text);
   if (!tagger) void loadCleanup();
   let cleaned;
   if (tagger && text.trim()) {
     try { cleaned = await tagger.clean(text, { asr: "parakeet", terms: words }); } catch { cleaned = undefined; }
   }
-  return finishSentence(cleaned !== undefined ? cleaned : removeFillers(text));
+  return done(cleaned !== undefined ? cleaned : removeFillers(text));
 }
 
 /**

@@ -35,6 +35,7 @@ Panel {
   property bool tapToStart: true
   property bool pill: true
   property bool submitWord: false
+  property bool scratchThat: true
   // The pill follows Omarchy by default; the fixed styles are for the Mac and
   // Windows apps mostly, so the grid stays folded away until asked for.
   property bool stylesOpen: false
@@ -224,6 +225,7 @@ Panel {
       pillTheme = s.pillTheme || "omarchy"
       tapToStart = s.tapToStart !== false
       submitWord = s.submitWord === true
+      scratchThat = s.scratchThat !== false
       pill = s.pill !== false
       vocabulary = s.vocabulary || []
       service = s.service || "unknown"
@@ -289,6 +291,11 @@ Panel {
     submitWord = on
     message = ""
     send(["set", "submit", on ? "true" : "false"])
+  }
+  function setScratch(on) {
+    scratchThat = on
+    message = ""
+    send(["set", "scratch", on ? "true" : "false"])
   }
   function setTheme(id) {
     if (id === pillTheme) return
@@ -1284,6 +1291,16 @@ Panel {
           checked: root.submitWord
           enabled: !root.busy
           onToggled: root.setSubmit(!root.submitWord)
+        }
+
+        SwitchRow {
+          visible: root.page === "voice"
+          width: parent.width
+          title: "Say “scratch that” to undo"
+          caption: "Drops the sentence you just said, and what comes after takes its place"
+          checked: root.scratchThat
+          enabled: !root.busy
+          onToggled: root.setScratch(!root.scratchThat)
         }
 
 

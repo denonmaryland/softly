@@ -58,9 +58,13 @@ class TextTests(unittest.TestCase):
         self.assertEqual(self.call("finishSentence", "Really?"), "Really?")
         self.assertEqual(self.call("finishSentence", ""), "")
 
-    def tidy(self, raw, tagger):
+    def tidy(self, raw, tagger, settings=None):
         # A stand-in tagger: the cleanup pass's answer, undefined, or a failure.
         with tempfile.TemporaryDirectory() as config, mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": config}):
+            if settings is not None:
+                os.makedirs(os.path.join(config, "omarchy"))
+                with open(os.path.join(config, "omarchy", "softly.json"), "w") as f:
+                    json.dump(settings, f)
             return json.loads(node_eval("import * as m from './softly-speech.mjs';"
                                         "const tagger = %s;"
                                         "console.log(JSON.stringify(await m.tidy(%s, [], tagger)))" % (tagger, json.dumps(raw))))
@@ -73,6 +77,26 @@ class TextTests(unittest.TestCase):
         self.assertEqual(self.tidy("um so we ship it", "{ clean: async () => undefined }"), "So we ship it.")
         self.assertEqual(self.tidy("um so we ship it", "{ clean: async () => { throw new Error('x') } }"), "So we ship it.")
         self.assertEqual(self.tidy("um so we ship it", "undefined"), "So we ship it.")
+
+    def test_scratch_that_cases(self):
+        cases = json.load(open(os.path.join(HERE, "scratch_that_cases.json")))
+        got = json.loads(node_eval("import * as m from './softly-speech.mjs';"
+                                   "const c = %s;"
+                                   "console.log(JSON.stringify(c.map(([t]) => [m.scratchThat(t), m.scratchThat(t, { midSentence: false })])))"
+                                   % json.dumps(cases)))
+        for (text, full, before_model), (a, b) in zip(cases, got):
+            self.assertEqual((a, b), (full, before_model), text)
+
+    def test_scratch_that_goes_before_and_after_the_cleanup_model(self):
+        echo = "{ clean: async (t) => t }"
+        # After a full stop: settled before the model sees the text.
+        self.assertEqual(self.tidy("Send it Tuesday. Scratch that. Send it Wednesday.", "{ clean: async (t) => t.includes('cratch') ? 'WRONG' : t }"),
+                         "Send it Wednesday.")
+        # Mid-sentence: the model reads it in context; if it leaves the cue, the rule backs it up.
+        self.assertEqual(self.tidy("The deadline is Friday, scratch that, Monday", echo), "Monday.")
+        self.assertEqual(self.tidy("The deadline is Friday, scratch that, Monday", "undefined"), "Monday.")
+        self.assertEqual(self.tidy("Send it Tuesday. Scratch that. Send it Wednesday.", echo, {"scratchThat": False}),
+                         "Send it Tuesday. Scratch that. Send it Wednesday.")
 
     def test_recorder_sends_raw_samples(self):
         # Without --raw, pw-record writes a Sun .snd header and big-endian floats to a pipe.

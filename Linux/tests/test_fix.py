@@ -60,3 +60,14 @@ class SubmitWordTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScratchThatTests(unittest.TestCase):
+    """Same cases as the Instant engine (test_speech) and ScratchThatTests on the Mac."""
+
+    def test_cases(self):
+        import json
+        with open(os.path.join(HERE, "scratch_that_cases.json")) as f:
+            for text, full, before_model in json.load(f):
+                self.assertEqual(fix.scratch_that(text), full, text)
+                self.assertEqual(fix.scratch_that(text, mid_sentence=False), before_model, text)

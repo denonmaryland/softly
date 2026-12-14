@@ -1481,6 +1481,7 @@ def state(errors=None):
         "pauseMedia": settings.get("pauseMedia", True) is not False,
         "tapToStart": settings.get("tapToStart", True) is not False,
         "submitWord": settings.get("submitWord") is True,
+        "scratchThat": settings.get("scratchThat", True) is not False,
         "pill": settings.get("pill", True) is not False,
         "panelWide": settings.get("panelWide") is True,
         "pillTheme": settings.get("pillTheme") if isinstance(settings.get("pillTheme"), str) else "omarchy",
@@ -1532,6 +1533,10 @@ def main(argv):
     elif cmd == "set" and len(argv) == 4 and argv[2] == "submit":
         settings = read_settings()
         settings["submitWord"] = argv[3].lower() in ("1", "true", "yes", "on")
+        write_settings(settings)
+    elif cmd == "set" and len(argv) == 4 and argv[2] == "scratch":
+        settings = read_settings()
+        settings["scratchThat"] = argv[3].lower() in ("1", "true", "yes", "on")
         write_settings(settings)
     elif cmd == "set" and len(argv) == 4 and argv[2] == "theme":
         if re.fullmatch(r"[a-z0-9-]{1,32}", argv[3]):
