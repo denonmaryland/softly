@@ -111,7 +111,10 @@ class EngineSwitch(unittest.TestCase):
                             ("SPEECH_HOME", os.path.join(t, "speech")),
                             ("SPEECH_MODELS", os.path.join(t, "models")),
                             ("SPEECH_UNIT", os.path.join(t, "systemd", "softly-speech.service")),
-                            ("ENGINE_DROPIN", os.path.join(t, "dropin.conf"))):
+                            ("ENGINE_DROPIN", os.path.join(t, "dropin.conf")),
+                            ("OMARCHY_BACKEND", os.path.join(t, "omarchy", "defaults", "dictation")),
+                            ("OMARCHY_ADAPTER", os.path.join(t, "bin", "omarchy-dictation-softly")),
+                            ("SOFTLY_CMD", os.path.join(t, "bin", "softly"))):
             p = patch.object(control, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -126,6 +129,52 @@ class EngineSwitch(unittest.TestCase):
             os.makedirs(os.path.dirname(os.path.join(control.SPEECH_HOME, f)), exist_ok=True)
             shutil.copyfile(os.path.join(control.SPEECH_SRC, f), os.path.join(control.SPEECH_HOME, f))
         self.instant = control.model_by_id("instant")
+
+    def omarchy(self, backend, present=True):
+        os.makedirs(os.path.dirname(control.OMARCHY_BACKEND), exist_ok=True)
+        if backend is not None:
+            with open(control.OMARCHY_BACKEND, "w") as f:
+                f.write(backend + "\n")
+        p = patch.object(control, "omarchy_dictation", lambda: present)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_omarchy_keys_follow_instant_and_go_back_to_voxtype(self):
+        self.omarchy("voxtype")
+        os.makedirs(os.path.join(control.SPEECH_MODELS), exist_ok=True)
+        self.assertEqual(control.use_softly_engine(), [])
+        self.assertEqual(control.omarchy_backend(), "softly")
+        adapter = control.read_text(control.OMARCHY_ADAPTER)
+        self.assertIn(os.path.join(control.SPEECH_HOME, "softly-speech.mjs") + '"', adapter)
+        self.assertTrue(os.access(control.OMARCHY_ADAPTER, os.X_OK))
+        self.assertEqual(os.readlink(control.SOFTLY_CMD), os.path.join(control.SPEECH_HOME, "softly-speech.mjs"))
+        self.assertEqual(control.use_voxtype_engine(), [])
+        self.assertEqual(control.omarchy_backend(), "voxtype")
+        self.assertFalse(os.path.lexists(control.OMARCHY_ADAPTER))
+        self.assertFalse(os.path.lexists(control.SOFTLY_CMD))
+        self.assertNotIn("omarchyBackendBefore", control.read_settings())
+
+    def test_another_omarchy_dictation_app_is_left_alone(self):
+        self.omarchy("superwhisper")
+        self.assertEqual(control.use_softly_engine(), [])
+        self.assertEqual(control.omarchy_backend(), "superwhisper")
+        control.use_voxtype_engine()
+        self.assertEqual(control.omarchy_backend(), "superwhisper")
+
+    def test_without_omarchy_dictation_nothing_is_written(self):
+        self.omarchy(None, present=False)
+        self.assertEqual(control.use_softly_engine(), [])
+        self.assertFalse(os.path.exists(control.OMARCHY_BACKEND))
+        self.assertFalse(os.path.lexists(control.OMARCHY_ADAPTER))
+
+    def test_a_command_named_softly_that_is_not_ours_stays(self):
+        self.omarchy("voxtype")
+        os.makedirs(os.path.dirname(control.SOFTLY_CMD), exist_ok=True)
+        with open(control.SOFTLY_CMD, "w") as f:
+            f.write("#!/bin/sh\n")
+        control.use_softly_engine()
+        control.use_voxtype_engine()
+        self.assertTrue(os.path.isfile(control.SOFTLY_CMD) and not os.path.islink(control.SOFTLY_CMD))
 
     def systemctl(self):
         return [c[2:] for c in self.calls if c[:2] == ["systemctl", "--user"]]

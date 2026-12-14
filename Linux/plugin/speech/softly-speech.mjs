@@ -462,7 +462,9 @@ async function transcribeFile(file) {
 }
 
 const [cmd, arg] = process.argv.slice(2);
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith("softly-speech")) {
+// Run directly, through a symlink (~/.local/bin/softly) or as softly-speech; not when imported by tests.
+const invokedAs = (() => { try { return fs.realpathSync(process.argv[1] || ""); } catch { return ""; } })();
+if (invokedAs === fs.realpathSync(new URL(import.meta.url).pathname) || process.argv[1]?.endsWith("softly-speech")) {
   if (cmd === "serve") serve().catch((e) => { log(e.stack || e.message); process.exit(1); });
   else if (cmd === "record" && ["start", "stop", "cancel", "toggle"].includes(arg)) client(arg);
   else if (cmd === "levels") client("levels", true);

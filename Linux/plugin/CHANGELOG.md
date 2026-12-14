@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Omarchy's own dictation keys (Alt + Space, Right Alt, F9, Super + Ctrl + X)
+  work with Instant. While Instant is picked, Softly stands in for Voxtype as
+  Omarchy's dictation backend (an omarchy-dictation-softly adapter and a
+  `softly` command in ~/.local/bin); picking another model gives the keys back
+  to Voxtype. A different app picked in Omarchy, Superwhisper say, is left
+  alone. Recordings started from those keys pause media too.
+
 ## 0.7.0
 
 - Instant cleans up what you said, like T3 Code: fillers ("um", "uh",

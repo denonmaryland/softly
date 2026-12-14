@@ -387,6 +387,8 @@ Item {
             if (previewing) stopPreview()
             displayState = next
             // Already shown on the key press (beginSession); don't restart its clock.
+            // Started outside Softly's key (Omarchy's dictation keys, a script): media pauses here too.
+            if (previous === "idle" && !starting) pauseMedia()
             if (previous === "idle" && !starting) { silentCycle = false; selectScreen(); startedAt = Date.now(); elapsed = 0; envelope = 0; levels = Array(19).fill(0); shown = Array(19).fill(0); outputReady = false; idleSettle.stop(); completionHold.stop() }
             showing = true
         } else if (!previewing && showing) idleSettle.restart()

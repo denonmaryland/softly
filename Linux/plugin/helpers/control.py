@@ -963,12 +963,92 @@ def install_cleanup(progress=lambda p: None):
         shutil.rmtree(staging, ignore_errors=True)
 
 
+# Omarchy 4.5+'s own dictation keys (Alt + Space, Right Alt, F9, Super + Ctrl +
+# X) run `omarchy dictation`, which calls omarchy-dictation-<backend> for the
+# backend in ~/.config/omarchy/defaults/dictation, and binds them only while a
+# program named <backend> is installed. While Instant is picked Voxtype is off,
+# so Softly takes Voxtype's place there: an adapter and a `softly` command (the
+# engine's own CLI), both in ~/.local/bin. Another backend picked in Omarchy
+# (Superwhisper, say) is left alone.
+OMARCHY_BACKEND = os.path.join(config_home(), "omarchy", "defaults", "dictation")
+OMARCHY_ADAPTER = os.path.expanduser("~/.local/bin/omarchy-dictation-softly")
+SOFTLY_CMD = os.path.expanduser("~/.local/bin/softly")
+ADAPTER_TEXT = """#!/bin/bash
+# Written by Softly while its Instant model is picked: Omarchy's dictation keys
+# (omarchy dictation start|stop|toggle) drive Softly's speech engine. Softly
+# puts Voxtype back as Omarchy's dictation backend, and removes this, when
+# another model is picked.
+engine="%s"
+case "${1:-}" in
+  start|toggle) exec "$engine" record "$1" ;;
+  stop) "$engine" record stop >/dev/null 2>&1; exit 0 ;;
+  *) echo "Usage: omarchy-dictation-softly <start|stop|toggle>" >&2; exit 1 ;;
+esac
+"""
+
+
+def omarchy_backend():
+    return read_text(OMARCHY_BACKEND).strip().split("\n")[0].strip()
+
+
+def set_omarchy_backend(name):
+    os.makedirs(os.path.dirname(OMARCHY_BACKEND), exist_ok=True)
+    atomic_write(OMARCHY_BACKEND, name + "\n")
+
+
+def link_omarchy_backend():
+    """Instant on: Omarchy's dictation keys record with Softly instead of a stopped Voxtype."""
+    if not omarchy_dictation():
+        return []
+    try:
+        os.makedirs(os.path.dirname(OMARCHY_ADAPTER), exist_ok=True)
+        engine_cli = os.path.join(SPEECH_HOME, "softly-speech.mjs")
+        if read_text(OMARCHY_ADAPTER) != ADAPTER_TEXT % engine_cli:
+            atomic_write(OMARCHY_ADAPTER, ADAPTER_TEXT % engine_cli)
+        os.chmod(OMARCHY_ADAPTER, 0o755)
+        if os.path.islink(SOFTLY_CMD) and os.readlink(SOFTLY_CMD) != engine_cli:
+            os.remove(SOFTLY_CMD)
+        if not os.path.lexists(SOFTLY_CMD):
+            os.symlink(engine_cli, SOFTLY_CMD)
+        current = omarchy_backend()
+        if current in ("", "voxtype"):
+            settings = read_settings()
+            settings["omarchyBackendBefore"] = current or "voxtype"
+            write_settings(settings)
+            set_omarchy_backend("softly")
+    except OSError as e:
+        return ["Could not hand Omarchy's dictation keys to Softly: " + str(e)]
+    return []
+
+
+def unlink_omarchy_backend():
+    """Instant off: Omarchy's keys go back to the backend they had (Voxtype)."""
+    errors = []
+    settings = read_settings()
+    before = settings.pop("omarchyBackendBefore", None)
+    if before is not None:
+        write_settings(settings)
+    try:
+        if omarchy_backend() == "softly":
+            set_omarchy_backend(before or "voxtype")
+        if os.path.exists(OMARCHY_ADAPTER) and "Written by Softly" in read_text(OMARCHY_ADAPTER):
+            os.remove(OMARCHY_ADAPTER)
+        if os.path.islink(SOFTLY_CMD) and os.readlink(SOFTLY_CMD).endswith("softly-speech.mjs"):
+            os.remove(SOFTLY_CMD)
+    except OSError as e:
+        errors.append("Could not give Omarchy's dictation keys back to Voxtype: " + str(e))
+    return errors
+
+
 def refresh_engine():
     """After a plugin update: an Instant engine whose code changed is
     reinstalled and restarted, and a missing cleanup model fetched. A no-op
     when everything is current, so the shell runs it on every load."""
     if engine() != "softly":
         return []
+    errors = link_omarchy_backend()
+    if errors:
+        return errors
     restart_needed = False
     if not speech_installed():
         errors = install_speech()
@@ -1018,6 +1098,9 @@ def use_softly_engine():
     settings["engine"] = "softly"
     write_settings(settings)
     run(["systemctl", "--user", "disable", "--now", "voxtype"], timeout=30)
+    errors = link_omarchy_backend()
+    if errors:
+        return errors
     code, _, err = run(["systemctl", "--user", "enable", "softly-speech"], timeout=30)
     if code != 0:
         return [err or "Could not enable Softly's speech engine."]
@@ -1027,8 +1110,9 @@ def use_softly_engine():
 
 def use_voxtype_engine():
     """Instant off: Voxtype records again, as before. The caller restarts it."""
+    errors = unlink_omarchy_backend()
     if read_settings().get("engine") != "softly" and not os.path.exists(SPEECH_UNIT):
-        return []
+        return errors
     settings = read_settings()
     settings.pop("engine", None)
     write_settings(settings)
@@ -1036,7 +1120,7 @@ def use_voxtype_engine():
         run(["systemctl", "--user", "disable", "--now", "softly-speech"], timeout=30)
     if shutil.which("voxtype"):
         run(["systemctl", "--user", "enable", "voxtype"], timeout=30)
-    return []
+    return errors
 
 
 # Parakeet needs Voxtype's ONNX binary; this drop-in runs the daemon with it.
