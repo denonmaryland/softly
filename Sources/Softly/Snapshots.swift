@@ -36,6 +36,22 @@ enum Snapshots {
 enum TranscribeCheck {
     static func runIfAsked() -> Bool {
         let args = CommandLine.arguments
+        // `Softly --cleanup <file>`: each line through the cleanup pass, one JSON string per line.
+        if let flag = args.firstIndex(of: "--cleanup"), flag + 1 < args.count {
+            let lines = ((try? String(contentsOfFile: args[flag + 1], encoding: .utf8)) ?? "")
+                .split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+            Task {
+                T3Cleanup.shared.prepare()
+                for _ in 0..<600 where !T3Cleanup.shared.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+                for line in lines {
+                    let cleaned = await T3Cleanup.shared.clean(line, terms: [])
+                    let data = try? JSONSerialization.data(withJSONObject: [cleaned ?? NSNull()], options: [.fragmentsAllowed])
+                    print(String(decoding: data ?? Data(), as: UTF8.self).dropFirst().dropLast())
+                }
+                exit(0)
+            }
+            return true
+        }
         if args.contains("--media-check") {
             MediaPauser.shared.check()
             return true
