@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1
 
 - Say "scratch that" to take back the sentence you just said: "Send it
   Tuesday. Scratch that. Send it Wednesday." pastes "Send it Wednesday."

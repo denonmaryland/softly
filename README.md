@@ -36,13 +36,14 @@ Free, open-source dictation with the same quiet backlit pill on macOS, Windows a
 - **Fixes for what it mishears.** "When Softly hears *cloud code*, type *Claude Code*." Rules match whole words and ignore case; an empty right side drops a word such as "um".
 - **Vocabulary.** Names and terms the model should expect: hinted to Whisper, and listened for by Parakeet on the Mac.
 - **Transcribes while you talk.** Long dictations are cut at natural pauses and transcribed in the background, so stopping only leaves the last few seconds. On a 50-second prompt the wait after stopping fell from 4.6 s to 2.0 s on Accurate.
+- **Say "scratch that" to take it back** (on by default). "Send it Tuesday. Scratch that. Send it Wednesday." pastes "Send it Wednesday."
 - **Say "submit" to send** (off by default). End with "submit" and Softly presses Enter after pasting, so a prompt goes to an agent without touching the keyboard.
 - **17 language choices**: English, detect automatically, or one of 15 others.
 - **Recent dictations**, kept in memory only, to copy or paste again.
 - **Your microphone**, picked in Shortcut on the Mac and Windows.
 - **Music and video pause** while you talk and pick up afterwards, browser videos included. Only what Softly paused resumes.
 - **Eleven pill styles**, or the Omarchy theme on Linux.
-- **A recording glow** on Omarchy: light inside the window you're talking into that swells with your voice, in 51 looks. Design your own in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/).
+- **A recording glow** on Omarchy and the Mac: light inside the window you're talking into that swells with your voice, in 51 looks, or a different one each time. Design your own in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/) (Omarchy).
 
 ### The speech models
 
@@ -140,10 +141,10 @@ Apple silicon, macOS 14 or later.
 | Screen | What is there |
 |---|---|
 | Home | Status, anything still to set up, a box to try the key in, and recent dictations |
-| Speech | The four models with their download state, language, and "submit" |
+| Speech | The five models with their download state, language, cleanup, "scratch that" and "submit" |
 | Words | Vocabulary chips and the fixes list |
 | Shortcut | The key, tap or hold, microphone, music pausing, sounds |
-| Look | A large preview of the pill and the eleven styles |
+| Look | A large preview of the pill and the eleven styles; the screen glow, its 51 looks and shuffle |
 | About | Updates, the three permissions, the model folder |
 
 ### Layout
