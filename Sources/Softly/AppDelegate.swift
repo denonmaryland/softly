@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Permissions.requestMicrophone()
         startHotkeys()
         engine.loadModel()
+        GlowOverlay.shared.warmUp()
         refresh()
 
         // Something still needs the user: open the window so the permissions

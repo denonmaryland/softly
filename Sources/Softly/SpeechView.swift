@@ -51,6 +51,18 @@ struct SpeechView: View {
                     GallerySwitch(label: "Say submit to send", isOn: $state.submitWord)
                 }
             }
+
+            GallerySection(title: "Say “scratch that”", detail: "Take back what you just said.") {
+                HStack(spacing: 24) {
+                    (Text("Drops the sentence you just said, and what comes after takes its place. ")
+                        + Text("“Send it Tuesday. Scratch that. Send it Wednesday.”").foregroundColor(.secondary))
+                        .font(.system(size: 14))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    GallerySwitch(label: "Say scratch that to undo", isOn: $state.scratchThat)
+                }
+            }
         }
     }
 

@@ -94,6 +94,7 @@ final class DictationEngine {
     func cancelNow() {
         if pill.previewing {
             session += 1
+            GlowOverlay.shared.stop()
             hidePill(silent: true)
         } else if state == .idle {
             hidePill()
@@ -108,7 +109,16 @@ final class DictationEngine {
         session += 1
         let token = session
         pill.beginSession(preview: true)
-        after(3.2) { [weak self] in if self?.session == token { self?.pill.setDisplay(.transcribing) } }
+        // The glow plays along, on a made-up voice.
+        let begun = ProcessInfo.processInfo.systemUptime
+        GlowOverlay.shared.start {
+            let t = ProcessInfo.processInfo.systemUptime - begun
+            return 0.05 * (0.5 + 0.5 * sin(t * 5.1)) * (0.6 + 0.4 * sin(t * 1.7))
+        }
+        after(3.2) { [weak self] in
+            GlowOverlay.shared.stop()
+            if self?.session == token { self?.pill.setDisplay(.transcribing) }
+        }
         after(4.6) { [weak self] in if self?.session == token { self?.pill.setDisplay(.complete) } }
         after(5.2) { [weak self] in if self?.session == token { self?.hidePill(silent: true) } }
     }
@@ -151,6 +161,7 @@ final class DictationEngine {
         pill.beginSession()
         Sounds.playOpen()
         MediaPauser.shared.pause()
+        GlowOverlay.shared.start { [recorder] in Double(recorder.currentRMS) }
         capTimer = scheduled(Settings.maxDuration) { [weak self] in self?.handle(.stop) }
         pieces = []
         piecesDone = 0
@@ -222,6 +233,7 @@ final class DictationEngine {
         Sounds.playClose()
         closePlayed = true
         MediaPauser.shared.resume()
+        GlowOverlay.shared.stop()
         state = .transcribing
         _ = controller.send(.reset, now: PillModel.now, state: state)
         pill.setDisplay(.transcribing)
@@ -279,8 +291,10 @@ final class DictationEngine {
     private func finish(_ transcript: String?) {
         state = .idle
         _ = controller.send(.reset, now: PillModel.now, state: state)
-        // "Heard this, type that" fixes, then a final spoken "submit".
-        var text = transcript.map { Replacements.apply($0, Settings.replacements) }
+        // "Scratch that", "heard this, type that" fixes, then a final spoken "submit".
+        var text = transcript.map { heard in
+            Replacements.apply(Settings.scratchThat ? ScratchThat.apply(heard) : heard, Settings.replacements)
+        }
         var submit = false
         if Settings.submitWord, let fixed = text {
             let parts = SubmitWord.split(fixed)
@@ -319,6 +333,7 @@ final class DictationEngine {
             recorder.stop()
             MediaPauser.shared.resume()
         }
+        GlowOverlay.shared.stop()
         state = .idle
         hidePill()
     }

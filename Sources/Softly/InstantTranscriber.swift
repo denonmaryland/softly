@@ -163,6 +163,9 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
     /// answers within its budget (350 ms, more for long text), what Parakeet
     /// heard otherwise. Vocabulary words are protected from deletion.
     static func cleanedUp(_ heard: String) async -> String {
+        // A "scratch that" after a full stop is settled before the model reads the
+        // text; one mid-sentence is left to the model and backstopped when pasting.
+        let heard = Settings.scratchThat ? ScratchThat.apply(heard, midSentence: false) : heard
         guard let cleaned = await T3Cleanup.shared.clean(heard, terms: Settings.vocabulary) else { return heard }
         return finished(cleaned) ?? heard
     }

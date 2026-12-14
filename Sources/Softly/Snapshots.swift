@@ -52,6 +52,60 @@ enum TranscribeCheck {
             }
             return true
         }
+        // `Softly --glow-sheet <folder> [look ...]`: every glow look (or those named)
+        // drawn offscreen at the 1.2 s mark of a dictation, particles included, as PNGs.
+        if let flag = args.firstIndex(of: "--glow-sheet"), flag + 1 < args.count {
+            let folder = URL(fileURLWithPath: args[flag + 1], isDirectory: true)
+            let named = Array(args[(flag + 2)...])
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            GlowRenderer.shared.prepare()
+            Task {
+                for _ in 0..<300 where GlowRenderer.shared.pipeline == nil { try? await Task.sleep(for: .milliseconds(50)) }
+                guard GlowRenderer.shared.pipeline != nil else { print("glow: shader did not compile"); exit(1) }
+                let size = CGSize(width: 640, height: 400)
+                let window = CGRect(x: 40, y: 30, width: 560, height: 340)
+                for id in named.isEmpty ? GlowLooks.shared.ids : named {
+                    guard let look = GlowLooks.shared.look(id) else { print("\(id): unknown"); continue }
+                    let started = ProcessInfo.processInfo.systemUptime
+                    let frame = GlowFrame(look: look, rects: [window], time: 1.2, level: 0.7, radius: 12)
+                    guard let glow = GlowRenderer.shared.image(frame, size: size) else { print("\(id): no image"); continue }
+                    let ms = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                    let rep = NSBitmapImageRep(cgImage: glow)
+                    if look.particles != "off" {
+                        // Run the particles for 1.2 s, then lay the last frame over the glow.
+                        let view = GlowParticlesView(frame: CGRect(origin: .zero, size: size))
+                        view.look = look
+                        view.rects = [CGRect(x: window.minX, y: size.height - window.maxY, width: window.width, height: window.height)]
+                        view.level = 0.7
+                        view.emitting = true
+                        let layer = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                        for i in 0..<36 {
+                            view.time = Double(i) / 30
+                            view.advance(1.0 / 30)
+                            view.cacheDisplay(in: view.bounds, to: layer)
+                        }
+                        let canvas = NSImage(size: size)
+                        canvas.lockFocus()
+                        rep.draw(in: CGRect(origin: .zero, size: size))
+                        layer.draw(in: CGRect(origin: .zero, size: size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                        canvas.unlockFocus()
+                        if let tiff = canvas.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                            try? png.write(to: folder.appendingPathComponent("\(id).png"))
+                        }
+                        print("\(id): \(ms) ms, \(view.count) particles")
+                    } else {
+                        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(id).png"))
+                        print("\(id): \(ms) ms")
+                    }
+                }
+                exit(0)
+            }
+            return true
+        }
+        if args.contains("--glow-live") {
+            GlowOverlay.shared.liveCheck()
+            return true
+        }
         if args.contains("--media-check") {
             MediaPauser.shared.check()
             return true

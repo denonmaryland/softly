@@ -26,6 +26,9 @@ final class AppState: ObservableObject {
     @Published var tapToStart = Settings.tapToStart {
         didSet { Settings.tapToStart = tapToStart }
     }
+    @Published var scratchThat = Settings.scratchThat {
+        didSet { Settings.scratchThat = scratchThat }
+    }
     @Published var submitWord = Settings.submitWord {
         didSet { Settings.submitWord = submitWord }
     }
@@ -36,6 +39,15 @@ final class AppState: ObservableObject {
     @Published var capturingHotkey = false
     /// Shown under the shortcut row after an unusable key.
     @Published var hotkeyNote: String?
+    @Published var glowEnabled = Settings.glowEnabled {
+        didSet { Settings.glowEnabled = glowEnabled }
+    }
+    @Published var glowLook = Settings.glowLook {
+        didSet { Settings.glowLook = glowLook }
+    }
+    @Published var glowShuffle = Settings.glowShuffle {
+        didSet { Settings.glowShuffle = glowShuffle }
+    }
     @Published var pillTheme = Settings.pillTheme {
         didSet { Settings.pillTheme = pillTheme }
     }

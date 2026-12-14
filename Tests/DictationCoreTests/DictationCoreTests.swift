@@ -213,6 +213,30 @@ final class SubmitWordTests: XCTestCase {
     }
 }
 
+// Same cases as Linux/tests/scratch_that_cases.json (the Instant engine and softly-fix).
+final class ScratchThatTests: XCTestCase {
+    let cases: [(String, String, String)] = [
+        ("Send it on Tuesday. Scratch that. Send it on Wednesday.", "Send it on Wednesday.", "Send it on Wednesday."),
+        ("Tell him I'm running late. Actually, scratch that, I'll be on time.", "I'll be on time.", "I'll be on time."),
+        ("Scratch that. Start over with the summary.", "Start over with the summary.", "Start over with the summary."),
+        ("One. Two. Scratch that. Three.", "One. Three.", "One. Three."),
+        ("A. Scratch that. B. Scratch that. C.", "C.", "C."),
+        ("Scratch that.", "", ""),
+        ("The deadline is Friday, scratch that, Monday.", "Monday.", "The deadline is Friday, scratch that, Monday."),
+        ("I like the scratch that cat made.", "I like the scratch that cat made.", "I like the scratch that cat made."),
+        ("Is it ready? Scratch that! Is it done?", "Is it done?", "Is it done?"),
+        ("He said \"go now.\" Scratch that. Wait here.", "Wait here.", "Wait here."),
+        ("Nothing to undo here.", "Nothing to undo here.", "Nothing to undo here."),
+    ]
+
+    func testCases() {
+        for (text, full, beforeModel) in cases {
+            XCTAssertEqual(ScratchThat.apply(text), full, text)
+            XCTAssertEqual(ScratchThat.apply(text, midSentence: false), beforeModel, text)
+        }
+    }
+}
+
 // Same cases as ChunkingTests in Windows/Softly.Core.Tests.
 final class ChunkingTests: XCTestCase {
     /// "Speech" (a loud tone) with silent gaps at the given seconds.

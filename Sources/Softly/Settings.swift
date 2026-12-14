@@ -69,6 +69,12 @@ enum Settings {
     }
 
     /// Ending a dictation with "submit" presses Enter after the paste.
+    /// "Scratch that" drops the sentence just said (on by default).
+    static var scratchThat: Bool {
+        get { UserDefaults.standard.object(forKey: "scratchThat") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "scratchThat") }
+    }
+
     static var submitWord: Bool {
         get { UserDefaults.standard.object(forKey: "submitWord") as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: "submitWord") }
@@ -79,6 +85,24 @@ enum Settings {
     static var hotkeyCode: Int64 {
         get { (UserDefaults.standard.object(forKey: "hotkeyCode") as? NSNumber)?.int64Value ?? 61 }
         set { UserDefaults.standard.set(NSNumber(value: newValue), forKey: "hotkeyCode") }
+    }
+
+    /// The recording glow round the window you dictate into (on by default).
+    static var glowEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "glowEnabled") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "glowEnabled") }
+    }
+
+    /// A look id from Linux/plugin/glow/Looks.js.
+    static var glowLook: String {
+        get { UserDefaults.standard.string(forKey: "glowLook") ?? "milk" }
+        set { UserDefaults.standard.set(newValue, forKey: "glowLook") }
+    }
+
+    /// A different look, at random, every dictation.
+    static var glowShuffle: Bool {
+        get { UserDefaults.standard.object(forKey: "glowShuffle") as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: "glowShuffle") }
     }
 
     static var pillTheme: String {

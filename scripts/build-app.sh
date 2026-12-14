@@ -41,6 +41,8 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/Sounds/*.wav "$APP/Contents/Resources/"
 # T3 Code's cleanup pass for Instant (bundled by scripts/bundle-cleanup.sh).
 cp Resources/Cleanup/cleanup.js "$APP/Contents/Resources/"
+# The recording glow: Omarchy's look table and its shader, translated to Metal.
+cp Linux/plugin/glow/Looks.js Resources/Glow/glow.metal "$APP/Contents/Resources/"
 cp THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 # Pauses browser video and any other Now Playing app while you dictate (MediaPauser).
 clang -dynamiclib -fobjc-arc -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 -framework Foundation \

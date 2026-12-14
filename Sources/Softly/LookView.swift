@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The pill: a large preview of the chosen style and the eleven to pick from.
+/// The pill: a large preview of the chosen style and the eleven to pick from;
+/// then the screen glow and its looks.
 @MainActor
 struct LookView: View {
     @ObservedObject var state: AppState
@@ -48,6 +49,8 @@ struct LookView: View {
                 }
                 .padding(.top, -6)
             }
+
+            GlowSettings(state: state)
         }
     }
 }

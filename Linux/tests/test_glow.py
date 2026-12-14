@@ -252,3 +252,21 @@ class ShaderBundle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MacShaderTests(unittest.TestCase):
+    """The Mac draws the glow with glow.frag translated to Metal
+    (scripts/build-glow-metal.sh); the copy must follow every change."""
+
+    def test_metal_copy_matches_glow_frag(self):
+        import hashlib
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        with open(os.path.join(root, "Linux", "plugin", "glow", "glow.frag"), "rb") as f:
+            want = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(root, "Resources", "Glow", "glow.metal")) as f:
+            header = f.read(400)
+        self.assertIn("glow.frag sha256: " + want, header, "run scripts/build-glow-metal.sh")
+        with open(os.path.join(root, "Resources", "Glow", "glow.metal")) as f:
+            metal = f.read()
+        self.assertIn("fragment main0_out main0(", metal)
+        self.assertIn("vertex softly_glow_vout softly_glow_vertex(", metal)
