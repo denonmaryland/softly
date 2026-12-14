@@ -31,7 +31,8 @@ Free, open-source dictation with the same quiet backlit pill on macOS, Windows a
 
 ## What it does
 
-- **Four speech models, all on your machine.** Fast, Balanced, Accurate (Whisper) and Parakeet (NVIDIA). Pick one in Speech; the others download when you choose them.
+- **Five speech models, all on your machine.** Instant, Fast, Balanced, Accurate (Whisper) and Parakeet (NVIDIA). Pick one in Speech; the others download when you choose them.
+- **Instant** runs the pipeline T3 Code's dictation uses: NVIDIA Parakeet Unified through transcribe.cpp (Metal on the Mac, Vulkan on Omarchy), decoded while you talk with Silero VAD dropping silence, so the text is ready about 0.1 s after you stop. Then T3's cleanup pass, Hex's cleanup tagger, takes out "um", false starts and repeats and fixes punctuation, capitals and numbers ("five thirty pm" becomes "5:30 pm") in about 15 ms, without rewriting a word. English only; on the Mac and Omarchy.
 - **Fixes for what it mishears.** "When Softly hears *cloud code*, type *Claude Code*." Rules match whole words and ignore case; an empty right side drops a word such as "um".
 - **Vocabulary.** Names and terms the model should expect: hinted to Whisper, and listened for by Parakeet on the Mac.
 - **Transcribes while you talk.** Long dictations are cut at natural pauses and transcribed in the background, so stopping only leaves the last few seconds. On a 50-second prompt the wait after stopping fell from 4.6 s to 2.0 s on Accurate.
@@ -39,7 +40,7 @@ Free, open-source dictation with the same quiet backlit pill on macOS, Windows a
 - **17 language choices**: English, detect automatically, or one of 15 others.
 - **Recent dictations**, kept in memory only, to copy or paste again.
 - **Your microphone**, picked in Shortcut on the Mac and Windows.
-- **Music pauses** while you talk and picks up afterwards.
+- **Music and video pause** while you talk and pick up afterwards, browser videos included. Only what Softly paused resumes.
 - **Eleven pill styles**, or the Omarchy theme on Linux.
 - **A recording glow** on Omarchy: light inside the window you're talking into that swells with your voice, in 51 looks. Design your own in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/).
 
@@ -132,7 +133,7 @@ Apple silicon, macOS 14 or later.
 - Typing another key while holding Right Option (an Option shortcut or an accented character) discards the recording instead of dictating.
 - The transcript is pasted with ⌘V into the app you were in and stays on the clipboard afterwards.
 - Recording is capped at 15 minutes. Audio is held in memory only.
-- Music and Spotify pause while you record and resume afterwards. macOS asks once per app for Automation access.
+- Whatever is in Now Playing (a video in Ardia, Chrome, Safari or Arc, Music, Spotify) pauses while you record and resumes afterwards. Music and Spotify are also asked directly; macOS asks once per app for Automation access.
 
 ### The window
 

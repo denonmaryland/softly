@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Instant cleans up what you said, like T3 Code: fillers ("um", "uh",
   "like", "you know"), false starts and repeated words come out, and
