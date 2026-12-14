@@ -45,7 +45,7 @@ enum TranscribeCheck {
                 for _ in 0..<600 where !T3Cleanup.shared.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
                 for line in lines {
                     let cleaned = await T3Cleanup.shared.clean(line, terms: [])
-                    let data = try? JSONSerialization.data(withJSONObject: [cleaned ?? NSNull()], options: [.fragmentsAllowed])
+                    let data = try? JSONSerialization.data(withJSONObject: [cleaned.map { $0 as Any } ?? NSNull()], options: [.fragmentsAllowed])
                     print(String(decoding: data ?? Data(), as: UTF8.self).dropFirst().dropLast())
                 }
                 exit(0)
