@@ -24,6 +24,36 @@ var SoftlyCleanup = (() => {
     create: () => create
   });
 
+  // Sources/CleanupJS/buffer-shim.mjs
+  function encode(text) {
+    const out = [];
+    for (let i = 0; i < text.length; i++) {
+      let c = text.charCodeAt(i);
+      if (c >= 55296 && c <= 56319 && i + 1 < text.length) {
+        const d = text.charCodeAt(i + 1);
+        if (d >= 56320 && d <= 57343) {
+          c = 65536 + (c - 55296 << 10) + (d - 56320);
+          i++;
+        } else c = 65533;
+      } else if (c >= 55296 && c <= 57343) c = 65533;
+      if (c < 128) out.push(c);
+      else if (c < 2048) out.push(192 | c >> 6, 128 | c & 63);
+      else if (c < 65536) out.push(224 | c >> 12, 128 | c >> 6 & 63, 128 | c & 63);
+      else out.push(240 | c >> 18, 128 | c >> 12 & 63, 128 | c >> 6 & 63, 128 | c & 63);
+    }
+    return Uint8Array.from(out);
+  }
+  var Buffer2 = {
+    from(text, encoding) {
+      if (encoding !== "utf8") throw new Error("only utf8 is supported");
+      return encode(String(text));
+    },
+    byteLength(text, encoding) {
+      if (encoding !== "utf8") throw new Error("only utf8 is supported");
+      return encode(String(text)).length;
+    }
+  };
+
   // Linux/plugin/speech/cleanup/text.mjs
   var WHITESPACE = new RegExp("^\\p{White_Space}$", "u");
   var ALPHABETIC = new RegExp("^\\p{Alphabetic}$", "u");
@@ -40,7 +70,7 @@ var SoftlyCleanup = (() => {
   var chars = (text) => Array.from(text);
   var firstChar = (text) => text.length === 0 ? void 0 : String.fromCodePoint(text.codePointAt(0));
   var lastChar = (text) => chars(text).at(-1);
-  var utf8Length = (text) => Buffer.byteLength(text, "utf8");
+  var utf8Length = (text) => Buffer2.byteLength(text, "utf8");
   var matcher = (set) => typeof set === "string" ? (ch) => set.includes(ch) : set;
   function trimStartChars(text, set) {
     const test = matcher(set);
@@ -241,7 +271,7 @@ var SoftlyCleanup = (() => {
     const added = addedTokens.filter((token) => token.content.trim().length > 0).map((token) => ({ content: token.content, id: token.id, bytes: utf8Length(token.content) })).sort((a, b) => b.bytes - a.bytes);
     const piece = (text, ids) => {
       const symbols = [];
-      for (const byte of Buffer.from(text, "utf8")) {
+      for (const byte of Buffer2.from(text, "utf8")) {
         const id = bytes[byte];
         if (id !== void 0) symbols.push(id);
       }
@@ -790,7 +820,7 @@ var SoftlyCleanup = (() => {
     }
     return pieces;
   }
-  var byteLength = (text) => Buffer.byteLength(text, "utf8");
+  var byteLength = (text) => Buffer2.byteLength(text, "utf8");
   function symbolCode(pairs) {
     const pieces = parsePieces(pairs);
     const symCount = pieces.filter((piece) => piece.sym).length;
