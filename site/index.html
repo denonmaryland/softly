@@ -21,6 +21,7 @@
   <link rel="preload" href="fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script src="softly.js" defer></script>
+  <script src="landscape.js" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -38,15 +39,16 @@
   <div class="scenery" aria-hidden="true"></div>
   <nav aria-label="Main">
     <a class="brand" href="#top"><svg><use href="#wave"/></svg>Softly</a>
-    <div class="links"><a href="#features">Features</a><a href="#speed">Speed</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
+    <div class="links" id="sections"><a href="#features">Features</a><a href="#speed">Speed</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
     <div class="tools">
       <a class="github" href="https://github.com/denonmaryland/softly"><svg><use href="#github"/></svg>GitHub<svg class="small"><use href="#arrow"/></svg></a>
       <button id="theme" class="glass round" aria-label="Switch to night"><svg><use href="#moon"/></svg></button>
+      <button id="menu" class="glass round" aria-label="Page sections" aria-expanded="false" aria-controls="sections"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </nav>
   <div class="hero">
     <h1>Talk instead <span>of <em>typing.</em></span></h1>
-    <p>Fast, private dictation that works in any app.<br>Free and open source for Mac, Windows, and Linux.</p>
+    <p>Fast, private dictation that works in any app.<br>Free and open source for Mac, Windows, and&nbsp;Linux.</p>
     <div class="actions">
       <a class="button primary" href="#download" data-download>Download Softly <svg><use href="#down"/></svg></a>
       <a class="button glass" href="#features" id="try"><svg><use href="#play"/></svg>Try the demo</a>

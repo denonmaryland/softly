@@ -116,6 +116,11 @@ function play(i) {
 }
 const chooseExample = choices('.choices', play);
 $('#try').onclick = () => chooseExample(0);
+$('.choices').addEventListener('click', event => {
+  if (event.target.closest('button') && matchMedia('(max-width:850px)').matches) {
+    $('.stage').scrollIntoView({block:'nearest'});
+  }
+});
 $('#replay').onclick = () => play(selected);
 function syncReplay() { $('#replay').style.display = reduced.matches ? 'none' : ''; }
 syncReplay();
@@ -164,3 +169,27 @@ $('#share').onclick = async () => {
     setTimeout(() => $('#share').textContent = 'Copy link', 2000);
   } catch { window.prompt('Copy this link to share Softly', url); }
 };
+
+// Keep section links accessible on smaller displays.
+const menu = $('#menu');
+function toggleMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  $('#sections').classList.toggle('open', open);
+}
+menu.onclick = () => {
+  const open = menu.getAttribute('aria-expanded') !== 'true';
+  toggleMenu(open);
+  if (open) $('#sections a').focus({preventScroll:true});
+};
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target)) toggleMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    toggleMenu(false);
+    menu.focus();
+  }
+});
+document.addEventListener('focusin', event => {
+  if (!event.target.closest('nav')) toggleMenu(false);
+});

@@ -181,7 +181,7 @@ dialog .under {display:table; margin:16px auto 0}
   .hero {padding:clamp(33px,6svh,85px) 16px 120px}
   h1 {font-size:clamp(69px,min(19vw,10.5svh),97px); line-height:.94}
   h1 span {display:block}
-  .hero>p {font-size:15px; max-width:335px; margin-top:22px; text-wrap:balance}
+  .hero>p {font-size:15px; max-width:335px; margin-top:22px; text-wrap:pretty}
   .actions {gap:8px; margin-top:22px}
   .button {padding:0 16px; font-size:14px; min-height:48px}
   .button svg {width:17px}
@@ -206,4 +206,51 @@ dialog .under {display:table; margin:16px auto 0}
 @media(prefers-reduced-motion:reduce) {
   html {scroll-behavior:auto}
   *,*::before,*::after {transition:none!important; animation:none!important}
+}
+
+/* The original illustration also serves as the fallback without canvas. */
+.scenery, .stage, #download {isolation:isolate; overflow:hidden}
+.stage, #download {position:relative}
+.ascii {position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none}
+
+#menu {display:none}
+@media(max-width:700px) {
+  nav {position:relative; z-index:2}
+  #menu {display:flex}
+  .tools {gap:8px}
+  .tools .round,.more,dialog .round {height:44px; width:44px}
+  .github {min-height:44px; padding-right:6px}
+  .links.open {display:grid; gap:0; transform:none; right:0; left:auto; top:calc(100% - 4px); min-width:175px; padding:7px; border-radius:18px; background:var(--paper); box-shadow:0 10px 32px #00192e33}
+  .links a {padding:12px 18px; border-radius:12px}
+  .links a:hover {background:var(--panel)}
+  .clips button,.platforms button,#replay,#motion,footer a,footer button {min-height:44px}
+  #motion {width:44px; margin-right:-14px}
+  .stage {scroll-margin-top:16px}
+  #rate {min-height:34px; margin:12px 0 18px}
+  dialog {overscroll-behavior:contain; max-height:90svh}
+  .price label {line-height:1.4}
+  #download {padding:62px 16px 155px}
+}
+@media(max-width:380px) {
+  .github .small {display:none}
+  .tools {gap:6px}
+  .brand {font-size:22px; gap:5px}
+}
+@media(max-width:540px) and (max-height:750px) {
+  header {min-height:100svh}
+  .hero {padding:18px 14px 95px}
+  h1 {font-size:clamp(57px,9.8svh,72px)}
+  .hero>p {margin-top:16px}
+  .preview {margin-top:36px; width:96%}
+  .window {padding-bottom:31px}
+  .message {font-size:16px}
+  .more {bottom:10px}
+}
+@media(max-height:580px) and (orientation:landscape) {
+  header {min-height:600px}
+  nav {height:64px}
+  .hero {padding:25px 16px 94px}
+  h1 {font-size:clamp(48px,10vw,76px)}
+  .preview {margin-top:42px}
+  .more {bottom:12px}
 }
