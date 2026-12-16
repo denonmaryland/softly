@@ -12,7 +12,9 @@ enum Snapshots {
         guard let flag = args.firstIndex(of: "--snapshot"), flag + 1 < args.count else { return false }
         let folder = URL(fileURLWithPath: args[flag + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let settingUp = state.settingUp
         for appearance in ["light", "dark"] {
+            state.settingUp = false
             for section in WindowSection.allCases {
                 state.section = section
                 let view = MainView(state: state, scrolls: false)
@@ -25,7 +27,23 @@ enum Snapshots {
                       let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
                 try? png.write(to: folder.appendingPathComponent("\(appearance)-\(section.rawValue.lowercased()).png"))
             }
+            // Setup, one image per step. Its saved step is put back afterwards.
+            let wasStep = state.setupStep
+            state.settingUp = true
+            for step in OnboardingStep.allCases {
+                state.setupStep = step
+                let view = MainView(state: state, scrolls: false)
+                    .frame(width: 1040, height: 720)
+                    .environment(\.colorScheme, appearance == "dark" ? .dark : .light)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+                try? png.write(to: folder.appendingPathComponent("\(appearance)-setup-\(step.rawValue + 1).png"))
+            }
+            state.setupStep = wasStep
         }
+        state.settingUp = settingUp
         return true
     }
 }

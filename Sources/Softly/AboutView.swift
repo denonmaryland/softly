@@ -19,18 +19,17 @@ struct AboutView: View {
                 }
             }
 
-            GallerySection(title: "Permissions", detail: "Click a missing one to open System Settings. This window updates as soon as it is granted.") {
+            GallerySection(title: "Permissions", detail: "Click a missing permission to request it. This window updates as soon as it is granted.") {
                 VStack(spacing: 0) {
                     permission("Microphone", "To hear you", granted: state.microphoneGranted) {
-                        Permissions.requestMicrophone()
-                        Permissions.openSettings("Privacy_Microphone")
+                        Permissions.askForMicrophone { state.poll() }
                     }
                     .padding(.top, -14)
                     permission("Input Monitoring", "To notice the dictation key", granted: state.inputMonitoringGranted) {
-                        Permissions.openSettings("Privacy_ListenEvent")
+                        Permissions.askForInputMonitoring()
                     }
                     permission("Accessibility", "To paste where your cursor is", granted: state.accessibilityGranted, last: true) {
-                        Permissions.openSettings("Privacy_Accessibility")
+                        Permissions.askForAccessibility()
                     }
                 }
             }
@@ -41,6 +40,14 @@ struct AboutView: View {
                         CobaltLink(title: "Show in Finder", action: state.showModelFolder)
                     }
                     .padding(.top, -14)
+                    GalleryRow(title: "Open at login", subtitle: "Start Softly when you log in, so the key always works") {
+                        GallerySwitch(label: "Open at login", isOn: Binding(
+                            get: { state.openAtLogin },
+                            set: { state.setOpenAtLogin($0) }))
+                    }
+                    GalleryRow(title: "Setup", subtitle: "Walk through the model, permissions and a first dictation again") {
+                        CobaltLink(title: "Run setup again", action: state.startSetup)
+                    }
                     GalleryRow(title: "Source code", subtitle: "github.com/denonmaryland/softly", divider: false) {
                         CobaltLink(title: "Open") {
                             NSWorkspace.shared.open(URL(string: "https://github.com/denonmaryland/softly")!)
@@ -59,7 +66,7 @@ struct AboutView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Gallery.ready)
             } else {
-                CobaltLink(title: "Open Settings", action: open)
+                CobaltLink(title: "Allow…", action: open)
             }
         }
     }

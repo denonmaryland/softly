@@ -20,6 +20,14 @@ struct MainView: View {
     var scrolls = true
 
     var body: some View {
+        if state.settingUp {
+            OnboardingView(state: state, scrolls: scrolls)
+        } else {
+            screens
+        }
+    }
+
+    private var screens: some View {
         HStack(spacing: 0) {
             Sidebar(state: state)
                 .frame(width: 220)

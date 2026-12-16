@@ -56,6 +56,20 @@ enum Settings {
         set { UserDefaults.standard.set(newValue, forKey: "cleanUpSpeech") }
     }
 
+    static let setup = SetupProgress()
+
+    /// Input Monitoring and Accessibility only show their system prompt the
+    /// first time they are asked for; after that, setup opens System Settings.
+    static var askedInputMonitoring: Bool {
+        get { UserDefaults.standard.bool(forKey: "askedInputMonitoring") }
+        set { UserDefaults.standard.set(newValue, forKey: "askedInputMonitoring") }
+    }
+
+    static var askedAccessibility: Bool {
+        get { UserDefaults.standard.bool(forKey: "askedAccessibility") }
+        set { UserDefaults.standard.set(newValue, forKey: "askedAccessibility") }
+    }
+
     /// Tap once to start hands-free and again to finish. Off is hold-only.
     static var tapToStart: Bool {
         get { UserDefaults.standard.object(forKey: "tapToStart") as? Bool ?? true }

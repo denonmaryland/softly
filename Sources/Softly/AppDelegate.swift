@@ -39,7 +39,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.showModelFolder = { [weak self] in self?.showModelFolder() }
         state.reloadModel = { [weak self] in self?.engine.loadModel() }
         state.downloadModel = { [weak self] in self?.downloader.start(SpeechModel.current) }
-        state.cancelDownload = { [weak self] in self?.downloader.cancel() }
+        state.cancelDownload = { [weak self] in
+            Settings.setup.pendingModel = nil
+            self?.downloader.cancel()
+        }
         state.chooseModel = { [weak self] id in self?.chooseModel(id) }
         state.chooseLanguage = { [weak self] code in self?.chooseLanguage(code) }
         downloader.onChange = { [weak self] in
@@ -67,18 +70,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setUpMainMenu()
         setUpStatusItem()
 
-        Permissions.requestMicrophone()
-        startHotkeys()
+        state.relaunch = { [weak self] in self?.relaunch() }
+
+        // Updating from a version without setup: a Mac that already works
+        // skips it. One that stopped halfway (macOS quits the app after
+        // Input Monitoring is granted) picks up at the same step.
+        let hotkeysUp = hotkeys.start()
+        if Settings.setup.canSkipOnUpgrade, hotkeysUp,
+           Permissions.microphoneGranted, SpeechModel.current.isDownloaded {
+            state.finishSetup()
+        }
+        // Setup asks for each permission with its reason on screen; without
+        // it, ask straight away as before.
+        if !state.settingUp { Permissions.requestMicrophone() }
+        if !hotkeysUp { waitForKeyboard(prompt: !state.settingUp) }
+        // Quit & Reopen stops foreground downloads. Restart the requested
+        // model, reusing any verified files, before the user reaches Try it.
+        if state.settingUp, let id = Settings.setup.pendingModel {
+            let requested = SpeechModel.with(id: id)
+            if requested.isDownloaded {
+                state.speechModel = requested.id
+                Settings.setup.pendingModel = nil
+            } else {
+                downloader.start(requested)
+            }
+        }
         engine.loadModel()
         GlowOverlay.shared.warmUp()
         refresh()
 
-        // Something still needs the user: open the window so the permissions
-        // list and model status are in front of them.
-        let modelPresent = FileManager.default.fileExists(atPath: Settings.modelURL.path)
-        if !hotkeys.isRunning || !Permissions.microphoneGranted || !modelPresent {
+        // Something still needs the user: open the window so setup, or the
+        // permissions list and model status, are in front of them.
+        if state.settingUp || !hotkeys.isRunning || !Permissions.microphoneGranted || !SpeechModel.current.isDownloaded {
             mainWindow.show()
         }
+    }
+
+    /// Quits and opens again: macOS only lets a new process see keys after
+    /// Input Monitoring is granted.
+    private func relaunch() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
     }
 
     /// A downloaded model is switched to at once; otherwise it is fetched
@@ -89,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if downloader.model != nil { downloader.cancel() }
             useModel(id)
         } else {
+            if state.settingUp { Settings.setup.pendingModel = model.id }
             downloader.start(model)
         }
     }
@@ -107,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func useModel(_ id: String) {
         state.speechModel = id
+        Settings.setup.pendingModel = nil
         engine.loadModel()
     }
 
@@ -138,10 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func startHotkeys() {
-        if hotkeys.start() { return }
-        Permissions.requestKeyboard()
-        // Keep trying quietly until Input Monitoring and Accessibility are granted.
+    private func waitForKeyboard(prompt: Bool) {
+        if prompt { Permissions.requestKeyboard() }
+        // Keep trying quietly until Input Monitoring and Accessibility are
+        // granted. Both on and still no key for a few tries: offer a restart.
+        var stuck = 0
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { return timer.invalidate() }
@@ -149,6 +187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     timer.invalidate()
                     self.permissionRetry = nil
                     self.refresh()
+                } else if Permissions.keyboardGranted {
+                    stuck += 1
+                    if stuck >= 2 { self.state.needsRelaunch = true }
+                } else {
+                    stuck = 0
+                    self.state.needsRelaunch = false
                 }
             }
         }
@@ -251,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         if engine.modelStatus != .ready {
-            if engine.modelStatus == .missingModel {
+            if engine.modelStatus == .missingModel && downloader.model == nil {
                 menu.addItem(item("Download Speech Model (\(SpeechModel.current.sizeMB) MB)", #selector(downloadModel)))
             }
             menu.addItem(item("Show Model Folder", #selector(showModelFolder)))

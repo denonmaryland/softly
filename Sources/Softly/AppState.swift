@@ -68,6 +68,22 @@ final class AppState: ObservableObject {
     /// Id of the model being downloaded, if any.
     @Published var downloadingModel: String?
     @Published var update: Updater.State = .idle
+    /// The window shows setup instead of its screens until this is false.
+    @Published var settingUp = !Settings.setup.finished
+    @Published var setupStep = OnboardingStep(rawValue: Settings.setup.step) ?? .welcome {
+        didSet { Settings.setup.step = setupStep.rawValue }
+    }
+    /// Both keyboard permissions are on but the key still isn't heard: macOS
+    /// wants Softly restarted first.
+    @Published var needsRelaunch = false
+    @Published var openAtLogin = false
+    /// Restore any interrupted download before falling back to the current model.
+    @Published var setupModel = Settings.setup.pendingModel ??
+        (SpeechModel.current.isDownloaded ? SpeechModel.current.id : SpeechModel.instant.id)
+    /// Setup's login-item switch, applied when setup is done.
+    @Published var setupOpenAtLogin = Settings.setup.openAtLogin {
+        didSet { Settings.setup.openAtLogin = setupOpenAtLogin }
+    }
     /// The window's current screen; the delegate jumps to a screen too.
     @Published var section: WindowSection = .home
     /// The last few dictations, newest first. Memory only, like the engine's.
@@ -92,6 +108,29 @@ final class AppState: ObservableObject {
     var cancelCapture: () -> Void = {}
     var checkForUpdates: () -> Void = {}
     var installUpdate: () -> Void = {}
+    var relaunch: () -> Void = {}
+
+    /// Leaves setup for Home after completion, Skip or an upgrade.
+    func finishSetup() {
+        Settings.setup.finish()
+        section = .home
+        settingUp = false
+    }
+
+    /// About's "Run setup again".
+    func startSetup() {
+        Settings.setup.restart(openAtLogin: openAtLogin)
+        setupOpenAtLogin = openAtLogin
+        setupModel = SpeechModel.current.isDownloaded ? speechModel : SpeechModel.instant.id
+        setupStep = .welcome
+        settingUp = true
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        LoginItem.set(on)
+        openAtLogin = LoginItem.enabled
+    }
+
     func addRecent(_ text: String) {
         recent = [RecentDictation(text: text, date: Date())] + recent.filter { $0.text != text }.prefix(4)
     }
@@ -114,6 +153,8 @@ final class AppState: ObservableObject {
         update(\.microphoneGranted, Permissions.microphoneGranted)
         update(\.inputMonitoringGranted, Permissions.inputMonitoringGranted)
         update(\.accessibilityGranted, Permissions.accessibilityGranted)
+        update(\.openAtLogin, LoginItem.enabled)
+        if hotkeysRunning { update(\.needsRelaunch, false) }
     }
 
     /// Only publishes when the value actually changed, so polling is quiet.
