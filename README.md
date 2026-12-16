@@ -88,7 +88,7 @@ Softly offers 16 languages plus automatic detection for Whisper. Selecting a lan
 
 ## The Mac app
 
-**Intel MacBooks** need the universal build and macOS 14 or newer. The 0.7.3 disk image includes both architectures. On Intel, choose **Fast** (about 60 MB), **Balanced** or **Accurate**. These run Whisper locally on the CPU. On Mac, Instant and Parakeet require Apple silicon.
+**Intel MacBooks** need the universal build and macOS 14 or newer. The latest disk image includes both architectures. On Intel, choose **Fast** (about 60 MB), **Balanced** or **Accurate**. These run Whisper locally on the CPU. On Mac, Instant and Parakeet require Apple silicon.
 
 1. Open the [disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg), drag **Softly** into **Applications** and launch it from there.
 2. Open the signed and notarized app from Applications. Confirm the first launch if macOS asks.
