@@ -41,6 +41,14 @@ final class Transcriber: @unchecked Sendable {
         }
     }
 
+    /// SOFTLY_AUDIO_CTX overrides the window for timing checks.
+    static func audioContext(samples: Int) -> Int32 {
+        if let forced = ProcessInfo.processInfo.environment["SOFTLY_AUDIO_CTX"], let value = Int32(forced) {
+            return (1..<1500).contains(value) ? value : 0
+        }
+        return Transcript.whisperContext(paddedSamples: samples)
+    }
+
     /// Calls back with cleaned text, or nil when nothing was said or decoding
     /// failed. `context` is the text just before this audio, when it is a
     /// later piece of a longer recording; it keeps spelling and casing in step.
@@ -65,6 +73,7 @@ final class Transcriber: @unchecked Sendable {
             params.no_speech_thold = 0.6
 
             let audio = Transcript.padded(samples)
+            params.audio_ctx = Self.audioContext(samples: audio.count)
             let prompt = [Settings.initialPrompt, String(earlier.suffix(200))]
                 .filter { !$0.isEmpty }.joined(separator: " ")
             let result: Int32 = Settings.language.withCString { language in

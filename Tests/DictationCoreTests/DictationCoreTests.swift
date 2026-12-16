@@ -347,3 +347,14 @@ final class SpeechGateTests: XCTestCase {
         XCTAssertThrowsError(try gate.score(firstFrame: 0, [.nan]))
     }
 }
+
+final class WhisperContextTests: XCTestCase {
+    func testShortClipsRoundUpAndLongClipsUseTheFullWindow() {
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: Transcript.padded([0]).count), 119)
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: 48_000), 214)
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: 48_001), 215)
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: 1435 * 320), 1499)
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: 1435 * 320 + 1), 0)
+        XCTAssertEqual(Transcript.whisperContext(paddedSamples: 31 * 16_000), 0)
+    }
+}

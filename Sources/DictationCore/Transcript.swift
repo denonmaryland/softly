@@ -56,4 +56,12 @@ public enum Transcript {
         guard samples.count < minimum else { return samples }
         return samples + [Float](repeating: 0, count: minimum - samples.count)
     }
+
+    /// One 20 ms frame per 320 samples at 16 kHz. Keep 64 frames of margin
+    /// around short clips. A zero context asks Whisper for its full 30 s.
+    public static func whisperContext(paddedSamples: Int) -> Int32 {
+        guard paddedSamples > 0, paddedSamples < 480_000 else { return 0 }
+        let frames = (paddedSamples + 319) / 320 + 64
+        return frames < 1500 ? Int32(frames) : 0
+    }
 }

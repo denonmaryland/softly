@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import DictationCore
 import SwiftUI
 
 /// `Softly --snapshot <folder>` draws every window screen to a PNG and quits,
@@ -131,6 +132,7 @@ enum TranscribeCheck {
         guard let flag = args.firstIndex(of: "--transcribe"), flag + 1 < args.count else { return false }
         let url = URL(fileURLWithPath: args[flag + 1])
         if args.contains("--instant") { return instant(url) }
+        if args.contains("--whisper") { return whisper(url) }
         Task {
             let started = Date()
             let parakeet = ParakeetTranscriber()
@@ -148,6 +150,36 @@ enum TranscribeCheck {
             }
             print(String(format: "load %.2f s, %.1f s of audio transcribed in %.2f s", loaded.timeIntervalSince(started),
                          Double(samples.count) / 16_000, Date().timeIntervalSince(loaded)))
+            exit(0)
+        }
+        return true
+    }
+
+    /// `Softly --transcribe <file> --whisper`: the Whisper model in use, five
+    /// runs after a warm-up, with the time each took.
+    private static func whisper(_ url: URL) -> Bool {
+        Task {
+            let whisper = Transcriber()
+            let status = await withCheckedContinuation { done in
+                whisper.load(from: Settings.modelURL) { done.resume(returning: $0) }
+            }
+            guard status == .ready, let samples = readAudio(url) else {
+                print("not ready: \(status)")
+                exit(1)
+            }
+            print(String(format: "%@, %.1f s of audio, audio_ctx %d", Settings.modelURL.lastPathComponent,
+                         Double(samples.count) / 16_000, Transcriber.audioContext(samples: Transcript.padded(samples).count)))
+            var times: [Double] = []
+            for run in 0..<6 {
+                let start = Date()
+                let text = await withCheckedContinuation { done in
+                    whisper.transcribe(samples) { done.resume(returning: $0) }
+                }
+                if run > 0 { times.append(Date().timeIntervalSince(start)) }
+                if run == 1 { print("TEXT: \(text ?? "(nothing)")") }
+            }
+            print(String(format: "median %.3f s (min %.3f, max %.3f)", times.sorted()[times.count / 2],
+                         times.min() ?? 0, times.max() ?? 0))
             exit(0)
         }
         return true
