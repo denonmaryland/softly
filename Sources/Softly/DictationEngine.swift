@@ -49,6 +49,7 @@ final class DictationEngine {
     }
 
     func loadModel() {
+        if Permissions.microphoneGranted { recorder.warmUp() }
         modelStatus = .loading
         onStatusChange()
         let next = backend(for: SpeechModel.current)
@@ -114,8 +115,9 @@ final class DictationEngine {
             return 0.05 * (0.5 + 0.5 * sin(t * 5.1)) * (0.6 + 0.4 * sin(t * 1.7))
         }
         after(3.2) { [weak self] in
+            guard self?.session == token else { return }
             GlowOverlay.shared.stop()
-            if self?.session == token { self?.pill.setDisplay(.transcribing) }
+            self?.pill.setDisplay(.transcribing)
         }
         after(4.6) { [weak self] in if self?.session == token { self?.pill.setDisplay(.complete) } }
         after(5.2) { [weak self] in if self?.session == token { self?.hidePill(silent: true) } }
@@ -146,26 +148,28 @@ final class DictationEngine {
             onStatusChange()
             return
         }
-        do {
-            if streaming {
-                instant.begin(vocabulary: Settings.vocabulary)
-                try recorder.start { [instant] in instant.feed($0) }
-            } else {
-                try recorder.start()
-            }
-        } catch {
-            if streaming { instant.cancel() }
-            NSSound.beep()
-            _ = controller.send(.reset, now: PillModel.now, state: .idle)
-            return
-        }
         session += 1
         state = .recording
         closePlayed = false
+        let ready: @MainActor @Sendable (Bool) -> Void = { [weak self] success in
+            guard let self, self.state == .recording else { return }
+            guard success else {
+                self.closePlayed = true
+                self.handle(.cancel)
+                NSSound.beep()
+                return
+            }
+            Sounds.playOpen()
+            MediaPauser.shared.pause()
+            GlowOverlay.shared.start { [recorder = self.recorder] in recorder.currentRMS }
+        }
+        if streaming {
+            instant.begin(vocabulary: Settings.vocabulary)
+            recorder.start(enqueue: { [instant] in instant.feed($0) }, ready: ready)
+        } else {
+            recorder.start(ready: ready)
+        }
         pill.beginSession()
-        Sounds.playOpen()
-        MediaPauser.shared.pause()
-        GlowOverlay.shared.start { [recorder] in Double(recorder.currentRMS) }
         capTimer = scheduled(Settings.maxDuration) { [weak self] in self?.handle(.stop) }
         pieces = []
         piecesDone = 0

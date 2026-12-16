@@ -16,6 +16,7 @@ public final class CaptureBuffer: @unchecked Sendable {
         samples.reserveCapacity(16_000 * 60)
     }
 
+    public var isFinished: Bool { lock.withLock { sealed } }
     public var currentRMS: Double { lock.withLock { level } }
 
     public func append(_ chunk: [Float], rms: Double) {

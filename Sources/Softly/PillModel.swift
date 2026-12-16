@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Motion state for the pill, a direct port of the Linux QML behaviours.
 ///
-/// Entrance: geometry 260 ms ease-out with 4 pt lift and 0.96→1 scale; surface
-/// 160 ms; content 180 ms after 40 ms. Exit: geometry 180 ms ease-in; surface
+/// Entrance: visible on the first frame with a short settling motion.
+/// Exit: geometry 180 ms ease-in; surface
 /// and content fade evenly. State blends snap while hidden so a new session
 /// never replays the last ending.
 @MainActor
@@ -79,13 +79,16 @@ final class PillModel: ObservableObject {
         showing = true
         onShowingChange(true)
         hideCheck += 1
+        // Set the first frame before ordering the window in, including
+        // when a quick second press interrupts the previous fade-out.
+        surface = Tween(1)
+        content = Tween(1)
+        presence = Tween(max(0.5, presence.value(at: now)))
+        presence.animate(to: 1, duration: 0.10, curve: Curve.outCubic, now: now)
         if !onScreen {
             onScreen = true
             onScreenChange(true)
         }
-        presence.animate(to: 1, duration: 0.26, curve: Curve.outCubic, now: now)
-        surface.animate(to: 1, duration: 0.16, curve: Curve.outCubic, now: now)
-        content.animate(to: 1, duration: 0.18, curve: Curve.outCubic, delay: 0.04, now: now)
         startLevelTimer()
     }
 

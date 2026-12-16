@@ -11,7 +11,7 @@ final class PillPanel: NSPanel {
             contentRect: NSRect(origin: .zero, size: PillGeometry.panelSize),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: true
+            defer: false
         )
         panel.configure(model: model)
         return panel
@@ -34,6 +34,7 @@ final class PillPanel: NSPanel {
         host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: PillGeometry.panelSize)
         contentView = host
+        host.layoutSubtreeIfNeeded()
 
         model.pointerLocation = { [weak self] in self?.pointerInPill() }
     }

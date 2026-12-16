@@ -18,6 +18,19 @@ final class CaptureBufferTests: XCTestCase {
         XCTAssertTrue(recording.finish().samples.isEmpty)
     }
 
+    func testCancelDuringStartupRejectsLateAudioOnRestart() {
+        let received = CaptureBuffer()
+        let cancelled = CaptureBuffer { received.append($0, rms: 0) }
+        XCTAssertFalse(cancelled.isFinished)
+        XCTAssertTrue(cancelled.finish().samples.isEmpty)
+        XCTAssertTrue(cancelled.isFinished)
+        let next = CaptureBuffer { received.append($0, rms: 0) }
+        cancelled.append([1], rms: 1)
+        next.append([2], rms: 1)
+        XCTAssertEqual(next.finish().samples, [2])
+        XCTAssertEqual(received.finish().samples, [2])
+    }
+
     func testStopRacingTapAlwaysMatchesStream() {
         let received = CaptureBuffer()
         let recording = CaptureBuffer { received.append($0, rms: 0) }
