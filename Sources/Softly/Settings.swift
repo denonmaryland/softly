@@ -32,7 +32,7 @@ enum Settings {
 
     /// Id of the speech model in use, from SpeechModel.all.
     static var speechModel: String {
-        get { UserDefaults.standard.string(forKey: "speechModel") ?? SpeechModel.balanced.id }
+        get { SpeechModel.with(id: UserDefaults.standard.string(forKey: "speechModel") ?? "balanced").id }
         set { UserDefaults.standard.set(newValue, forKey: "speechModel") }
     }
 

@@ -331,13 +331,15 @@ private struct ModelStep: View {
             GallerySection(title: "Model", detail: "Both are free and private.", first: true) {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 14) {
-                        ModelCard(model: .instant, badge: "Recommended",
-                                  detail: "English. Writes while you talk, so the text is there the moment you stop. Tidies ums and false starts.",
-                                  selected: state.setupModel == SpeechModel.instant.id) {
-                            state.setupModel = SpeechModel.instant.id
+                        ModelCard(model: .recommended, badge: "Recommended",
+                                  detail: SpeechModel.recommended == .fast
+                                    ? "Smallest download. Runs locally on your Intel processor and works well for short messages."
+                                    : "English. Writes while you talk, so the text is there the moment you stop. Tidies ums and false starts.",
+                                  selected: state.setupModel == SpeechModel.recommended.id) {
+                            state.setupModel = SpeechModel.recommended.id
                         }
                         ModelCard(model: .balanced, badge: nil,
-                                  detail: "A smaller download. Good with everyday speech, and handles languages other than English.",
+                                  detail: "Good with everyday speech. Supports English and other languages.",
                                   selected: state.setupModel == SpeechModel.balanced.id) {
                             state.setupModel = SpeechModel.balanced.id
                         }

@@ -61,7 +61,13 @@ struct SpeechModel: Identifiable, Equatable, Sendable {
     /// Every file the Instant model needs, model first.
     static let instantFiles = [InstantTranscriber.modelFile, InstantTranscriber.vadFile]
 
+    #if arch(x86_64)
+    static let all = [fast, balanced, accurate]
+    static let recommended = fast
+    #else
     static let all = [fast, balanced, accurate, parakeet, instant]
+    static let recommended = instant
+    #endif
 
     static func with(id: String) -> SpeechModel {
         all.first { $0.id == id } ?? balanced

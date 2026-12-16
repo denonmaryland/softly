@@ -34,8 +34,14 @@ final class Transcriber: @unchecked Sendable {
                 self.context = nil
             }
             var params = whisper_context_default_params()
+            // Older Intel GPUs may expose Metal without the kernels Whisper requires.
+            #if arch(x86_64)
+            params.use_gpu = false
+            params.flash_attn = false
+            #else
             params.use_gpu = true
             params.flash_attn = true
+            #endif
             self.context = whisper_init_from_file_with_params(url.path, params)
             completion(self.context == nil ? .failed : .ready)
         }

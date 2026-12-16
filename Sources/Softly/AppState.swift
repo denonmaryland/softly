@@ -78,8 +78,8 @@ final class AppState: ObservableObject {
     @Published var needsRelaunch = false
     @Published var openAtLogin = false
     /// Restore any interrupted download before falling back to the current model.
-    @Published var setupModel = Settings.setup.pendingModel ??
-        (SpeechModel.current.isDownloaded ? SpeechModel.current.id : SpeechModel.instant.id)
+    @Published var setupModel = Settings.setup.pendingModel.map { SpeechModel.with(id: $0).id } ??
+        (SpeechModel.current.isDownloaded ? SpeechModel.current.id : SpeechModel.recommended.id)
     /// Setup's login-item switch, applied when setup is done.
     @Published var setupOpenAtLogin = Settings.setup.openAtLogin {
         didSet { Settings.setup.openAtLogin = setupOpenAtLogin }
@@ -121,7 +121,7 @@ final class AppState: ObservableObject {
     func startSetup() {
         Settings.setup.restart(openAtLogin: openAtLogin)
         setupOpenAtLogin = openAtLogin
-        setupModel = SpeechModel.current.isDownloaded ? speechModel : SpeechModel.instant.id
+        setupModel = SpeechModel.current.isDownloaded ? speechModel : SpeechModel.recommended.id
         setupStep = .welcome
         settingUp = true
     }

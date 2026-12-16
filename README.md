@@ -74,23 +74,25 @@ Instant reports the time remaining after the stream drains, then times cleanup s
 
 ## The speech models
 
-Choose **Speech** on Mac or Windows, or **Voice** on Omarchy. Start with Instant for English on Mac or Omarchy, and Balanced for Windows or other languages.
+Choose **Speech** on Mac or Windows, or **Voice** on Omarchy. Start with Instant for English on Apple silicon or Omarchy, Fast on Intel Macs, and Balanced for Windows or other languages.
 
 | Model | Good for | Approximate download | Availability |
 | --- | --- | --- | --- |
-| **Instant** · Parakeet Unified | Streaming English while you speak | 698 MB model on Mac, 770 MB including engine on Omarchy, plus optional cleanup | Mac and Omarchy |
+| **Instant** · Parakeet Unified | Streaming English while you speak | 698 MB model on Mac, 770 MB including engine on Omarchy, plus optional cleanup | Apple silicon and Omarchy |
 | **Fast** · Whisper base | Short messages and small downloads | 60 MB | All three |
 | **Balanced** · Whisper small | Everyday dictation | 190 MB | All three |
 | **Accurate** · Whisper large-v3-turbo | Names, code and technical terms | 574 MB | All three |
-| **Parakeet** · TDT 0.6B v3 | Automatic detection across 25 European languages | 480 MB on Mac, 671 MB on Windows, 640 MB on Omarchy | Mac, Windows and Omarchy with Voxtype ONNX |
+| **Parakeet** · TDT 0.6B v3 | Automatic detection across 25 European languages | 480 MB on Mac, 671 MB on Windows, 640 MB on Omarchy | Apple silicon, Windows and Omarchy with Voxtype ONNX |
 
 Softly offers 16 languages plus automatic detection for Whisper. Selecting a language other than English or choosing **Detect** downloads a multilingual file for Fast or Balanced if needed. Accurate already includes it. Parakeet TDT accepts vocabulary hints on Mac. Use fix rules on Windows and Omarchy.
 
 ## The Mac app
 
+**Intel MacBooks** need the universal build and macOS 14 or newer. The published 0.7.2 Mac download is Apple silicon only. To build a universal copy from this branch, follow the Mac build instructions below. On Intel, choose **Fast** (about 60 MB), **Balanced** or **Accurate**. These run Whisper locally on the CPU. On Mac, Instant and Parakeet require Apple silicon.
+
 1. Open the [disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg), drag **Softly** into **Applications** and launch it from there.
 2. The app is ad-hoc signed and lacks Apple notarization. If macOS blocks the first launch and you trust the download, go to **System Settings → Privacy & Security → Open Anyway** next to Softly.
-3. In setup, choose **Instant** for English or **Balanced** for a smaller download and multilingual support. The download can continue while you set permissions. For other languages, choose your language under **Speech** after setup.
+3. In setup, choose **Fast** on Intel or **Instant** for English on Apple silicon. **Balanced** supports multiple languages on both. The download can continue while you set permissions. For other languages, choose your language under **Speech** after setup.
 4. Allow **Microphone** for recording, **Input Monitoring** for the shortcut and **Accessibility** for pasting. If macOS offers **Quit & Reopen**, accept it. Setup resumes at the same step. If prompted, select **Restart Softly**.
 5. Once the model is ready, click the practice box, tap <kbd>Right Option</kbd>, speak, then tap again. Choose whether Softly should **Open at login** and click **Done**.
 
@@ -116,7 +118,7 @@ Softly stays in the menu bar. Existing installations with a working shortcut, mi
 3. On **Home**, download Balanced or choose another model under **Speech**. Allow desktop apps to use the microphone in Windows privacy settings.
 4. Click the practice box and tap <kbd>Right Alt</kbd> to start and stop. If your layout uses AltGr, pick another key under **Shortcut**.
 
-Softly lives in the system tray. Search for **Softly** in Start to reopen the window. Windows supports four speech models. Instant, its cleanup, “scratch that” and the recording glow are available on Mac and Omarchy.
+Softly lives in the system tray. Search for **Softly** in Start to reopen the window. Windows supports four speech models. Instant and its cleanup are available on Apple silicon and Omarchy. “Scratch that” and the recording glow work on Mac and Omarchy.
 
 <details>
 <summary>Uninstall on Windows</summary>
@@ -165,7 +167,7 @@ swift test
 scripts/build-app.sh
 ```
 
-The app lands in `build/Softly.app`. Add `--install` to the build command to install in `~/Applications` and launch. Set `SIGN_IDENTITY` to use your own signing identity. For light and dark window previews, run `build/Softly.app/Contents/MacOS/Softly --snapshot /tmp/shots`.
+The build checks that `build/Softly.app` and its embedded libraries include both arm64 and x86_64. Add `--install` to the build command to install in `~/Applications` and launch. Set `SIGN_IDENTITY` to use your own signing identity. For light and dark window previews, run `build/Softly.app/Contents/MacOS/Softly --snapshot /tmp/shots`.
 
 | Source | What you'll find |
 | --- | --- |
