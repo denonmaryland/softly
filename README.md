@@ -1,216 +1,172 @@
 <div align="center">
 
-<img src="docs/wordmark.svg" alt="Softly" width="560">
+<a href="https://denonmaryland.github.io/softly/"><img src="docs/wordmark.svg" alt="Softly" width="560"></a>
 
-<p><strong>Tap a key, speak, tap again. The words land where your cursor is.</strong><br>
-Free, open-source dictation with the same quiet backlit pill on macOS, Windows and Omarchy Linux. Speech is recognised on your own machine; nothing leaves it.</p>
+<p><strong>Tap a key, speak, and tap again. Softly pastes your words at the cursor.</strong></p>
 
-<p>
-<a href="https://github.com/denonmaryland/softly/releases"><img alt="Release" src="https://img.shields.io/github/v/release/denonmaryland/softly?style=flat-square&label=release&color=4C8DFF"></a>
-<img alt="macOS" src="https://img.shields.io/badge/macOS-14%2B-1E2330?style=flat-square">
-<img alt="Windows" src="https://img.shields.io/badge/Windows-10%2B-1E2330?style=flat-square">
-<a href="https://github.com/denonmaryland/omarchy-softly"><img alt="Omarchy plugin" src="https://img.shields.io/badge/omarchy-plugin-4C8DFF?style=flat-square"></a>
-<a href="https://github.com/denonmaryland/softly/blob/main/VERSION"><img alt="Speech on device" src="https://img.shields.io/badge/speech-on%20device-1E2330?style=flat-square"></a>
-</p>
+<p>Free, open-source dictation for Mac, Windows and Omarchy Linux.<br>
+Speech recognition runs on your computer. No account, subscription or monthly word limit.</p>
 
-<img src="Linux/plugin/docs/demo-dictation.gif" alt="Hold the key and speak: the pill appears, the words land in Obsidian; a tap dictates hands-free; the popover shows what was just said" width="880">
+<p><a href="https://denonmaryland.github.io/softly/"><strong>Visit Softly</strong></a> &nbsp;·&nbsp;
+<a href="#download">Download</a> &nbsp;·&nbsp;
+<a href="#speed-and-accuracy">Speed and accuracy</a> &nbsp;·&nbsp;
+<a href="https://denonmaryland.github.io/softly/glow-lab/">Glow Lab</a></p>
+
+<img src="Linux/plugin/docs/demo-dictation.gif" alt="On Omarchy, a small waveform appears while you speak. The words land in Obsidian when you release the key." width="880">
 
 </div>
 
-<br>
+## Download
 
-<table align="center">
-<tr>
-<td align="center" width="33%"><h3>Tap</h3>Right Option on the Mac, Right Alt on Windows, F9 on Omarchy, or any key you pick in settings. The pill rises with a live waveform and a timer.</td>
-<td align="center" width="33%"><h3>Speak</h3>Tap once and Softly keeps listening hands-free until you tap again, or hold the key to talk. Esc or the × cancels.</td>
-<td align="center" width="33%"><h3>Release</h3>The speech model runs on your machine, the groove dims while it works, and the text is pasted into the app you were in. It stays on the clipboard too.</td>
-</tr>
-</table>
+| Platform | Latest build | Setup | Default key |
+| --- | --- | --- | --- |
+| macOS 14+ on Apple silicon | [Mac disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg) | [Mac guide](#the-mac-app) | <kbd>Right Option</kbd> |
+| Windows 10 (1809+) or 11, x64 | [Windows ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-windows.zip) | [Windows guide](#the-windows-app) | <kbd>Right Alt</kbd> |
+| Omarchy Linux 4.0.x or 4.5 | [Plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) | [Omarchy guide](#omarchy-linux) | <kbd>F9</kbd> |
 
-<br>
+Download a speech model once, then dictate offline. The [latest release](https://github.com/denonmaryland/softly/releases/latest) also includes a Mac ZIP and release notes.
+
+**Try it in a blank note.** Tap the key once, say a sentence, then tap again. For a short reply, hold the key while you talk and release it to paste. Press <kbd>Esc</kbd> to cancel a recording. If a text field refuses the paste, the transcript is still on your clipboard.
 
 ## What it does
 
-- **Five speech models, all on your machine.** Instant, Fast, Balanced, Accurate (Whisper) and Parakeet (NVIDIA). Pick one in Speech; the others download when you choose them.
-- **Instant** runs the pipeline T3 Code's dictation uses: NVIDIA Parakeet Unified through transcribe.cpp (Metal on the Mac, Vulkan on Omarchy), decoded while you talk with Silero VAD dropping silence, so the text is ready about 0.1 s after you stop. Then T3's cleanup pass, Hex's cleanup tagger, takes out "um", false starts and repeats and fixes punctuation, capitals and numbers ("five thirty pm" becomes "5:30 pm") in about 15 ms, without rewriting a word. English only; on the Mac and Omarchy.
-- **Fixes for what it mishears.** "When Softly hears *cloud code*, type *Claude Code*." Rules match whole words and ignore case; an empty right side drops a word such as "um".
-- **Vocabulary.** Names and terms the model should expect: hinted to Whisper, and listened for by Parakeet on the Mac.
-- **Transcribes while you talk.** Long dictations are cut at natural pauses and transcribed in the background, so stopping only leaves the last few seconds. On a 50-second prompt the wait after stopping fell from 4.6 s to 2.0 s on Accurate.
-- **Say "scratch that" to take it back** (on by default). "Send it Tuesday. Scratch that. Send it Wednesday." pastes "Send it Wednesday."
-- **Say "submit" to send** (off by default). End with "submit" and Softly presses Enter after pasting, so a prompt goes to an agent without touching the keyboard.
-- **17 language choices**: English, detect automatically, or one of 15 others.
-- **Recent dictations**, kept in memory only, to copy or paste again.
-- **Your microphone**, picked in Shortcut on the Mac and Windows.
-- **Music and video pause** while you talk and pick up afterwards, browser videos included. Only what Softly paused resumes.
-- **Eleven pill styles**, or the Omarchy theme on Linux.
-- **A recording glow** on Omarchy and the Mac: light inside the window you're talking into that swells with your voice, in 51 looks, or a different one each time. Design your own in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/) (Omarchy).
-
-### The speech models
-
-| | Fast | Balanced | Accurate | Parakeet |
-|---|---|---|---|---|
-| Engine | Whisper base | Whisper small | Whisper large-v3-turbo | Parakeet TDT 0.6B v3 |
-| Download | 60 MB | 190 MB (default) | 574 MB | 480 MB (Mac), 640 MB (Windows, Linux) |
-| Best for | Short, plain sentences | Everyday speech | Names, code, jargon | Speed, especially on Apple silicon |
-| Vocabulary | Hinted | Hinted | Hinted | Listened for on the Mac; fixes only on Windows and Linux |
-| Runs on | GPU (Metal, Vulkan) or CPU | GPU or CPU | Best with a GPU | Neural Engine (Mac), CPU (Windows, Linux) |
-
-For any language other than English, Fast and Balanced switch to their multilingual files; Accurate is multilingual already, and Parakeet detects 25 European languages on its own.
-
-<br>
-
-## One pill, three desks
-
-<table>
-<tr>
-<th width="33%">macOS</th>
-<th width="33%">Windows</th>
-<th width="33%">Omarchy Linux</th>
-</tr>
-<tr>
-<td valign="top">Menu-bar app in Swift. whisper.cpp with Metal, Parakeet on the Neural Engine through FluidAudio, a SwiftUI pill in a non-activating panel, paste through ⌘V. A window with Home, Speech, Words, Shortcut, Look and About. <a href="#the-mac-app">Below.</a></td>
-<td valign="top">Tray app in .NET 8 and WPF. Whisper.net on Vulkan when the GPU allows it, Parakeet through sherpa-onnx, a low-level hook on Right Alt, WASAPI capture, the same window. <a href="Windows/README.md">Windows/README.md</a></td>
-<td valign="top">An Omarchy plugin on Voxtype: the pill follows your theme, a recording glow lights the window you're talking into, and a bar panel has tabs for the glow's looks, the pill, voice (model, key, language, switches), words and fixes, and recent dictations. <a href="https://github.com/denonmaryland/omarchy-softly">omarchy-softly</a></td>
-</tr>
-</table>
+- **Correct yourself as you go.** On Mac and Omarchy, say “Send it Tuesday. Scratch that. Send it Wednesday.” Softly pastes “Send it Wednesday.”
+- **Get names right.** Add names and technical terms under **Words** to guide recognition. If a mistake keeps coming back, add a fix that changes “cloud code” to “Claude Code” every time.
+- **Clean up speech.** Instant can remove fillers, repeats and false starts, and format numbers and punctuation. “Um, send it at five thirty” can become “Send it at 5:30.”
+- **Send hands-free.** Enable **Say “submit” to send** and finish a dictation with “submit” to press Enter after pasting. This is off by default.
+- **Pause your music.** Softly can pause supported players during a recording and resume them afterwards. On Omarchy it can also mute audio streams that lack playback controls.
+- **See when the mic is open.** A small pill shows the waveform and elapsed time. Choose from 11 styles on Mac and Windows, or match your desktop theme on Omarchy. On Mac and Omarchy, choose from 51 window glows that respond to your voice, or shuffle them. Preview and customise looks in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/) and import them on Omarchy.
 
 <div align="center">
-<img src="Linux/plugin/docs/pill-themes.gif" alt="The pill follows the theme on Omarchy" width="760">
+<img src="Linux/plugin/docs/pill-themes.gif" alt="The recording pill changes colour with the Omarchy desktop theme" width="760">
 </div>
 
-The shared logic is written once per language and tested the same way on each platform: gestures, the pill's motion and waveform, transcript cleanup, fix rules, the "submit" word and cutting long recordings at pauses (`Sources/DictationCore`, `Windows/Softly.Core`, `Linux/plugin`).
+## Speed and accuracy
 
-## Updates
+In streaming tests on an M1 Max MacBook Pro, **Instant needed 60–190 ms to finish recognising speech after the stop signal**. A Linux test with Vulkan took 105 ms. Instant processes English speech as you talk, so only the last part remains when you stop. These timings exclude model startup, cleanup and the final paste. Your hardware, microphone and voice all affect the result.
 
-Every copy checks GitHub Releases quietly a few hours apart and offers the new build in About (Mac and Windows) or the bar panel's Recent tab (Linux). To ship one: `scripts/release.sh X.Y.Z` bumps the version on all three platforms, tags, and pushes; GitHub Actions builds the Mac app, the Windows app and the Omarchy plugin and attaches them to the release. The same script then pushes the plugin to its own repo, [omarchy-softly](https://github.com/denonmaryland/omarchy-softly).
+**Balanced on Mac** now skips much of the padding that Whisper would process around short clips. On the same M1 Max, each pair below produced identical text. Times are the median of five transcription runs per clip after a warm-up.
 
-<br>
+| Clip | Full 30-second window | Shortened window |
+| ---: | ---: | ---: |
+| 3 seconds | 122 ms | 48 ms |
+| 8.5 seconds | 201 ms | 140 ms |
+| 11 seconds | 178 ms | 128 ms |
+| 20 seconds | 366 ms | 306 ms |
 
-# The Windows app
+Four matching transcripts are too small a sample to establish an accuracy rate. Check names and numbers before sending. If you need a literal transcript, switch off cleanup and the “scratch that” command where available. Cleanup can mistake those words for a correction even in ordinary speech.
 
-Windows 10 or 11, 64-bit. A GPU with Vulkan makes the Whisper models fast; without one they run on the CPU.
+<details>
+<summary>Run the Mac timing checks</summary>
 
-1. Download `Softly-windows.zip` from the [latest release](https://github.com/denonmaryland/softly/releases/latest) and unzip it anywhere, for example `C:\Softly`.
-2. Run **Softly.exe**. The build is not code-signed, so SmartScreen shows "Windows protected your PC": press **More info**, then **Run anyway**. Nothing else needs installing; .NET is bundled.
-3. Softly opens its window. Press **Download** next to the speech model (190 MB, once). The file is verified and kept in `%LOCALAPPDATA%\Softly\Models`.
-4. Tap **Right Alt**, talk, and tap it again.
+Download the models first and select Balanced in **Speech** for the Whisper runs. Use the app executable and a test WAV. The commands print the transcript.
 
-Softly lives in the tray, not the taskbar. It adds itself to the Start menu on first run, so search for **Softly** to open its window again; launching it while it is already running brings the window forward.
-
-### Uninstall
-
-1. Right-click the tray icon and quit Softly.
-2. Delete the folder you unzipped it into.
-3. Delete the Start menu entry: `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Softly.lnk`.
-4. Delete the speech models and log in `%LOCALAPPDATA%\Softly`, and the settings in `%APPDATA%\Softly`.
-
-Details and the build steps are in [Windows/README.md](Windows/README.md).
-
-<br>
-
-# The Mac app
-
-A menu-bar app for Apple silicon Macs. It draws the same backlit pill with the same motion as the other two, and nothing leaves the Mac.
-
-### Install
-
-Apple silicon, macOS 14 or later.
-
-1. Download `Softly-mac.dmg` from the [latest release](https://github.com/denonmaryland/softly/releases/latest) and drag **Softly** into Applications.
-2. Open it once. The build is signed but not notarized with Apple, so macOS refuses the first launch. Go to **System Settings → Privacy & Security**, scroll down, and press **Open Anyway** next to Softly. Or, in Terminal:
-
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Softly.app
-   ```
-
-3. Softly opens its window. On Home, press **Download** for the speech model (190 MB, once). Models are verified and kept in `~/Library/Application Support/Softly/Models`; Parakeet's live in FluidAudio's cache.
-4. Grant **Microphone**, **Input Monitoring** and **Accessibility** when asked (About lists all three). Input Monitoring is for the dictation key; Accessibility is for pasting with ⌘V and intercepting Esc.
-5. Tap **Right ⌥**, talk, and tap it again.
-
-### How it works
-
-- **Tap** Right Option once to dictate hands-free; tap it again to transcribe and paste. Or hold it while you talk and let go to finish. Shortcut → Change picks another key: Right Command, Right Control or a function key.
-- **Esc**, or the **×** that appears when you hover the timer, cancels and discards. Esc is only intercepted while the pill is showing.
-- Typing another key while holding Right Option (an Option shortcut or an accented character) discards the recording instead of dictating.
-- The transcript is pasted with ⌘V into the app you were in and stays on the clipboard afterwards.
-- Recording is capped at 15 minutes. Audio is held in memory only.
-- Whatever is in Now Playing (a video in Ardia, Chrome, Safari or Arc, Music, Spotify) pauses while you record and resumes afterwards. Music and Spotify are also asked directly; macOS asks once per app for Automation access.
-
-### The window
-
-| Screen | What is there |
-|---|---|
-| Home | Status, anything still to set up, a box to try the key in, and recent dictations |
-| Speech | The five models with their download state, language, cleanup, "scratch that" and "submit" |
-| Words | Vocabulary chips and the fixes list |
-| Shortcut | The key, tap or hold, microphone, music pausing, sounds |
-| Look | A large preview of the pill and the eleven styles; the screen glow, its 51 looks and shuffle |
-| About | Updates, the three permissions, the model folder |
-
-### Layout
-
-```
-Package.swift                SwiftPM package (macOS 14+): whisper.cpp xcframework, FluidAudio 0.17.7
-Sources/DictationCore/       Gestures, motion, glyph, waveform, transcript cleanup, fix rules,
-                             the "submit" word, cutting long recordings at pauses, languages
-Sources/Softly/              App: menu bar, hotkey, mic, Whisper and Parakeet, paste, pill, window
-  Gallery.swift              The window's shared pieces (sections, rows, switches, keycaps)
-  SpeechModel.swift          The four models, their files and checksums
-  ParakeetTranscriber.swift  Parakeet through FluidAudio, with vocabulary boosting
-Tests/DictationCoreTests/    Unit tests for the core (also run on Linux)
-Windows/                     Softly for Windows (.NET 8, WPF, Whisper.net, sherpa-onnx); own README
-Linux/plugin/                The Omarchy plugin, published to github.com/denonmaryland/omarchy-softly
-Linux/tests/                 Tests for the plugin's helpers, glow looks and the Glow Lab page
-site/                        Softly's site (GitHub Pages), with the Glow Lab under site/glow-lab/
-Resources/                   Info.plist, open/close sound cues
-scripts/build-app.sh         Builds and signs "Softly.app"
-scripts/fetch-model.sh       Downloads and verifies the default Whisper model
-VERSION, scripts/release.sh  One version for all platforms; release.sh tags and pushes
-.github/workflows/release.yml Builds and publishes all three on a v* tag
+```bash
+softly=/Applications/Softly.app/Contents/MacOS/Softly
+"$softly" --transcribe clip.wav --instant
+"$softly" --transcribe clip.wav --whisper
+SOFTLY_AUDIO_CTX=-1 "$softly" --transcribe clip.wav --whisper
 ```
 
-### Build from source
+Instant reports the time remaining after the stream drains, then times cleanup separately. The last command restores Whisper's full window for that run.
 
-Requirements: macOS 14 or later, Xcode 16 or later (open it once to accept the licence).
+</details>
+
+## The speech models
+
+Choose **Speech** on Mac or Windows, or **Voice** on Omarchy. Start with Instant for English on Mac or Omarchy, and Balanced for Windows or other languages.
+
+| Model | Good for | Approximate download | Availability |
+| --- | --- | --- | --- |
+| **Instant** · Parakeet Unified | Streaming English while you speak | 698 MB model on Mac, 770 MB including engine on Omarchy, plus optional cleanup | Mac and Omarchy |
+| **Fast** · Whisper base | Short messages and small downloads | 60 MB | All three |
+| **Balanced** · Whisper small | Everyday dictation | 190 MB | All three |
+| **Accurate** · Whisper large-v3-turbo | Names, code and technical terms | 574 MB | All three |
+| **Parakeet** · TDT 0.6B v3 | Automatic detection across 25 European languages | 480 MB on Mac, 671 MB on Windows, 640 MB on Omarchy | Mac, Windows and Omarchy with Voxtype ONNX |
+
+Softly offers 16 languages plus automatic detection for Whisper. Selecting a language other than English or choosing **Detect** downloads a multilingual file for Fast or Balanced if needed. Accurate already includes it. Parakeet TDT accepts vocabulary hints on Mac. Use fix rules on Windows and Omarchy.
+
+## The Mac app
+
+1. Open the [disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg), drag **Softly** into **Applications** and launch it from there.
+2. The app is ad-hoc signed and lacks Apple notarization. If macOS blocks the first launch and you trust the download, go to **System Settings → Privacy & Security → Open Anyway** next to Softly.
+3. In setup, choose **Instant** for English or **Balanced** for a smaller download and multilingual support. The download can continue while you set permissions. For other languages, choose your language under **Speech** after setup.
+4. Allow **Microphone** for recording, **Input Monitoring** for the shortcut and **Accessibility** for pasting. If macOS offers **Quit & Reopen**, accept it. Setup resumes at the same step. If prompted, select **Restart Softly**.
+5. Once the model is ready, click the practice box, tap <kbd>Right Option</kbd>, speak, then tap again. Choose whether Softly should **Open at login** and click **Done**.
+
+Softly stays in the menu bar. Existing installations with a working shortcut, mic access and a downloaded model skip setup. Choose **About → Run setup again** to revisit it, or change **Open at login** there.
+
+<details>
+<summary>Shortcuts, troubleshooting and uninstall</summary>
+
+- **Shortcut** lets you pick a microphone, change the key or disable tap-to-start. Using Right Option in a keyboard shortcut discards the recording. The hotkey runs on its own thread so other typing can continue while the app is busy.
+- **Home** shows what's missing if dictation isn't ready. Check all three permissions in **About**. If an older grant looks enabled but doesn't work, remove Softly from Input Monitoring and Accessibility, relaunch and grant them again.
+- Recordings stop after 15 minutes. Very quiet audio can be mistaken for silence. Try the built-in microphone if a Bluetooth headset sounds muffled. If you switch microphones during recording, Softly transcribes what it already captured.
+- Paste uses the physical V key with Command. Some non-QWERTY layouts may need a manual paste.
+- Music and Spotify may ask once for Automation access. Browser video pausing depends on the player appearing in Now Playing.
+- Whisper and Instant models live in `~/Library/Application Support/Softly/Models`. FluidAudio keeps its own cache for Parakeet.
+- To uninstall, turn off **Open at login**, quit Softly from the menu bar and move the app to Trash. Remove its permissions in **Privacy & Security**. To clear local files and settings, remove `~/Library/Application Support/Softly` and run `defaults delete com.denon.Softly`.
+
+</details>
+
+## The Windows app
+
+1. Unzip the [Windows download](https://github.com/denonmaryland/softly/releases/latest/download/Softly-windows.zip) into a folder such as `C:\Softly` and run **Softly.exe**. The app includes .NET.
+2. The build is unsigned. If SmartScreen appears and you trust the download, choose **More info → Run anyway**.
+3. On **Home**, download Balanced or choose another model under **Speech**. Allow desktop apps to use the microphone in Windows privacy settings.
+4. Click the practice box and tap <kbd>Right Alt</kbd> to start and stop. If your layout uses AltGr, pick another key under **Shortcut**.
+
+Softly lives in the system tray. Search for **Softly** in Start to reopen the window. Windows supports four speech models. Instant, its cleanup, “scratch that” and the recording glow are available on Mac and Omarchy.
+
+<details>
+<summary>Uninstall on Windows</summary>
+
+Quit Softly from the tray and delete the folder you unzipped. Remove `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Softly.lnk` from the Start menu. Remove `%LOCALAPPDATA%\Softly` for models and logs, and `%APPDATA%\Softly` for settings.
+
+</details>
+
+## Omarchy Linux
+
+Install Voxtype and its Whisper model first. On Omarchy 4.0.x use **Install → AI → Dictation**. On 4.5 choose **Setup → Defaults → Dictation → Voxtype**.
+
+For a fresh install, download the [plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) and run these commands from the download folder.
+
+```bash
+mkdir -p ~/.config/omarchy/plugins
+unzip Softly-omarchy.zip -d ~/.config/omarchy/plugins
+omarchy-shell shell rescanPlugins
+omarchy plugin enable io.github.denonmaryland.softly
+```
+
+Click the microphone in the bar, choose **Set up Softly**, then tap <kbd>F9</kbd> to try it. For streaming English dictation, install Node.js and npm and select **Voice → Model → Instant**. This starts Softly's own speech engine and stops Voxtype until you switch back.
+
+The [plugin guide](Linux/plugin/README.md) covers key bindings, settings and removal. It also explains when the glow opens a second microphone stream to follow Superwhisper.
+
+## Privacy and updates
+
+Softly processes speech locally. It uses the network for model and dependency downloads and update checks. Your text goes on the clipboard and into the app you choose. That app and any clipboard manager you use may save or sync it. Recent dictations are available for copying again during the session.
+
+For Mac and Windows, open **About** to check for updates. If you installed the Omarchy ZIP, get updates from [GitHub Releases](https://github.com/denonmaryland/softly/releases). The plugin updater works with Git installations.
+
+## Build from source
+
+On a Mac with Xcode 16 or later, open Xcode once to finish setup, then run these commands.
 
 ```bash
 git clone https://github.com/denonmaryland/softly ~/Projects/softly
 cd ~/Projects/softly
-swift test                      # core logic tests
-scripts/build-app.sh --install  # builds, installs to ~/Applications, launches
+swift test
+scripts/build-app.sh
 ```
 
-Two switches help when there is no screen to look at (over SSH, in CI):
+The app lands in `build/Softly.app`. Add `--install` to the build command to install in `~/Applications` and launch. Set `SIGN_IDENTITY` to use your own signing identity. For light and dark window previews, run `build/Softly.app/Contents/MacOS/Softly --snapshot /tmp/shots`.
 
-```bash
-Softly --snapshot /tmp/shots    # draws every window screen, light and dark, to PNG
-Softly --transcribe clip.wav    # Parakeet on a file, before and after vocabulary boosting
-```
+| Source | What you'll find |
+| --- | --- |
+| [DictationCore](Sources/DictationCore) and [tests](Tests/DictationCoreTests) | Gesture handling, waveform, speech gating, transcript cleanup and corrections |
+| [Mac app](Sources/Softly) | SwiftUI, Metal, whisper.cpp, FluidAudio and streaming through transcribe.cpp |
+| [Windows guide](Windows/README.md) | .NET 8, WPF, Whisper.net and sherpa-onnx build and test instructions |
+| [Omarchy plugin](Linux/plugin) and [tests](Linux/tests) | QML, Python, Voxtype and Instant. Run `python3 -m unittest discover -s Linux/tests` from the repo root. |
+| [Website](site) | GitHub Pages and Glow Lab |
 
-#### Keeping permissions across rebuilds
-
-Release builds are ad-hoc signed with a designated requirement of just the bundle identifier, so Input Monitoring and Accessibility grants survive updates. Builds from before 0.2.1 were tied to one exact binary: after updating from one of those, the switches in System Settings still look on but are ignored. Remove Softly from both lists (or run `tccutil reset ListenEvent com.denon.Softly` and `tccutil reset Accessibility com.denon.Softly`), relaunch, and grant once more.
-
-### Uninstall
-
-1. Quit Softly from its menu-bar icon and drag **Softly** from Applications to the Trash.
-2. Delete the speech models: `~/Library/Application Support/Softly`. Parakeet's models are in FluidAudio's own cache.
-3. Remove Softly from **Microphone**, **Input Monitoring** and **Accessibility** under **System Settings → Privacy & Security**.
-4. Optional, to clear the saved settings: `defaults delete com.denon.Softly`.
-
-For local development you can instead sign with a certificate of your own: in Keychain Access, Certificate Assistant → Create a Certificate…, name it **Softly Local**, Identity Type *Self Signed Root*, Certificate Type *Code Signing*. `build-app.sh` uses it automatically when present.
-
-### Known limitations
-
-- Paste sends the physical V key with ⌘. Non-QWERTY layouts (for example Dvorak) may need a layout-aware key code.
-- Bluetooth headsets switch to a lower-quality microphone profile while recording, which can reduce accuracy. The built-in microphone avoids this.
-- Recordings whose loudest moment stays under `Settings.silenceRMS` (0.005) are skipped, because Whisper invents text for silence. If soft speech is being dropped, lower it.
-- If the microphone changes mid-recording (for example AirPods connect), the recording stops and what was captured is transcribed.
-- Parakeet's vocabulary boosting only changes a word the keyword model hears and that is spelled close to the vocabulary word; anything further off still needs a fix rule.
-- The builds are not notarized (Mac) or code-signed (Windows), so each asks once before the first launch.
-
-<br>
-
-<div align="center">
-<sub>MIT licensed · whisper.cpp by ggml · Parakeet through FluidAudio and sherpa-onnx · made by <a href="https://github.com/denonmaryland">denonmaryland</a></sub>
-</div>
+Softly is [MIT licensed](LICENSE). Instant uses transcribe.cpp, Silero voice activity detection and T3 Code’s cleanup pass with Hex’s tagger. See the [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and licences.
