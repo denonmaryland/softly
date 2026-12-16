@@ -5,9 +5,8 @@ import SwiftUI
 /// Motion state for the pill, a direct port of the Linux QML behaviours.
 ///
 /// Entrance: visible on the first frame with a short settling motion.
-/// Exit: geometry 180 ms ease-in; surface
-/// and content fade evenly. State blends snap while hidden so a new session
-/// never replays the last ending.
+/// Success shows the check on the first frame, then fades in 80 ms.
+/// A new session always resets the previous ending, even during a fade.
 @MainActor
 final class PillModel: ObservableObject {
     enum Display { case recording, transcribing, complete }
@@ -67,10 +66,13 @@ final class PillModel: ObservableObject {
     func setDisplay(_ next: Display) {
         display = next
         let now = Self.now
-        processing.set(next == .transcribing ? 1 : 0, animated: animated, duration: 0.18, curve: Curve.inOutCubic, now: now)
-        completion.set(next == .complete ? 1 : 0, animated: animated, duration: 0.18, curve: Curve.inOutCubic, now: now)
+        // Only ease into processing. Completion and a new recording must
+        // be readable immediately, even when the last transition is in flight.
+        let ease = animated && next == .transcribing
+        processing.set(next == .transcribing ? 1 : 0, animated: ease, duration: 0.18, curve: Curve.inOutCubic, now: now)
+        completion.snap(to: next == .complete ? 1 : 0)
         let light: Double = next == .transcribing ? 0 : (next == .complete ? 0.55 : 1)
-        glow.set(light, animated: animated, duration: 0.22, curve: Curve.inOutCubic, now: now)
+        glow.set(light, animated: ease, duration: 0.22, curve: Curve.inOutCubic, now: now)
         updateHover(now: now)
     }
 
@@ -98,14 +100,15 @@ final class PillModel: ObservableObject {
         showing = false
         onShowingChange(false)
         previewing = false
-        presence.animate(to: 0, duration: 0.18, curve: Curve.inCubic, now: now)
-        surface.animate(to: 0, duration: 0.18, curve: Curve.inOutQuad, now: now)
-        content.animate(to: 0, duration: 0.11, curve: Curve.inOutQuad, now: now)
+        let fade = display == .complete ? 0.08 : 0.18
+        presence.animate(to: 0, duration: fade, curve: Curve.inCubic, now: now)
+        surface.animate(to: 0, duration: fade, curve: Curve.inOutQuad, now: now)
+        content.animate(to: 0, duration: min(fade, 0.11), curve: Curve.inOutQuad, now: now)
         levelTimer?.invalidate()
         levelTimer = nil
         hideCheck += 1
         let token = hideCheck
-        after(0.25) { [weak self] in
+        after(fade + 0.02) { [weak self] in
             guard let self, token == self.hideCheck, !self.showing else { return }
             self.onScreen = false
             self.onScreenChange(false)
@@ -165,7 +168,7 @@ final class PillModel: ObservableObject {
             : hovering ? .cross
             : display == .transcribing ? .more : .none
         if shape != glyph.shape || !animated {
-            glyph.set(shape, animated: animated, now: now)
+            glyph.set(shape, animated: animated && shape != .check && glyph.shape != .check, now: now)
         }
     }
 

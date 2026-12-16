@@ -119,8 +119,7 @@ final class DictationEngine {
             GlowOverlay.shared.stop()
             self?.pill.setDisplay(.transcribing)
         }
-        after(4.6) { [weak self] in if self?.session == token { self?.pill.setDisplay(.complete) } }
-        after(5.2) { [weak self] in if self?.session == token { self?.hidePill(silent: true) } }
+        after(4.6) { [weak self] in if self?.session == token { self?.confirmAndClose() } }
     }
 
     // MARK: Gesture actions
@@ -293,20 +292,22 @@ final class DictationEngine {
             hidePill()
             return
         }
+        // Send the shortcut before publishing history or animating the pill.
+        let sent = Paster.paste(text, submit: submit)
         if !text.isEmpty {
             recent = [text] + recent.filter { $0 != text }.prefix(4)
             onDictated(text)
         }
-        Paster.paste(text, submit: submit)
-        // Let the paste land, confirm with ✓, then close.
+        if sent { confirmAndClose() } else { hidePill() }
+    }
+
+    private func confirmAndClose() {
+        guard pill.showing else { return }
+        pill.setDisplay(.complete)
         let token = session
-        after(0.075) { [weak self] in
+        after(0.12) { [weak self] in
             guard let self, self.session == token else { return }
-            self.pill.setDisplay(.complete)
-            after(0.45) { [weak self] in
-                guard let self, self.session == token else { return }
-                self.hidePill()
-            }
+            self.hidePill(silent: true)
         }
     }
 
