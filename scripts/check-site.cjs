@@ -26,6 +26,7 @@ async function check() {
       await page.goto(process.argv[2] || 'https://denonmaryland.github.io/softly/');
       await page.evaluate(() => document.fonts.ready);
       await page.waitForSelector('.ascii[data-fill-text]');
+      assert.equal(await page.getAttribute('#theme', 'aria-label'), 'Switch to day');
       const result = await page.evaluate(() => {
         const el = document.documentElement;
         return [el.scrollHeight, el.scrollWidth, getComputedStyle(document.querySelector('.scenery')).backgroundImage,
@@ -43,6 +44,12 @@ async function check() {
       await page.keyboard.press('Escape');
       console.log('Passed', width, height);
     }
+    await page.tap('#theme');
+    await page.reload();
+    assert.equal(await page.getAttribute('#theme', 'aria-label'), 'Switch to night');
+    assert.equal(await page.locator('html.night').count(), 0);
+    await page.tap('#theme');
+    assert.equal(await page.locator('html.night').count(), 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

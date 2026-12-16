@@ -7,7 +7,7 @@ function setNight(night) {
   $('#theme').setAttribute('aria-label', night ? 'Switch to day' : 'Switch to night');
   $('meta[name="theme-color"]').content = night ? '#05123c' : '#a7d7ff';
 }
-try { setNight(localStorage.getItem('softly-night') === 'true'); } catch {}
+setNight(document.documentElement.classList.contains('night'));
 $('#theme').onclick = () => {
   const night = !document.documentElement.classList.contains('night');
   setNight(night);

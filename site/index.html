@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="night">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,12 +15,17 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Softly dictation over a sunny mountain meadow">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#a7d7ff">
+  <meta name="theme-color" content="#05123c">
+  <script>
+    try {
+      if (localStorage.getItem('softly-night') === 'false') document.documentElement.classList.remove('night');
+    } catch {}
+  </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css?v=ascii2">
-  <script src="softly.js?v=ascii2" defer></script>
+  <script src="softly.js?v=night1" defer></script>
   <script src="landscape.js?v=ascii2" defer></script>
 </head>
 <body>
@@ -42,7 +47,7 @@
     <div class="links" id="sections"><a href="#features">Features</a><a href="#speed">Speed</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></div>
     <div class="tools">
       <a class="github" href="https://github.com/denonmaryland/softly"><svg><use href="#github"/></svg>GitHub<svg class="small"><use href="#arrow"/></svg></a>
-      <button id="theme" class="glass round" aria-label="Switch to night"><svg><use href="#moon"/></svg></button>
+      <button id="theme" class="glass round" aria-label="Switch to day"><svg><use href="#sun"/></svg></button>
       <button id="menu" class="glass round" aria-label="Page sections" aria-expanded="false" aria-controls="sections"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
   </nav>
