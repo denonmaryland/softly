@@ -1,8 +1,9 @@
 import AppKit
+import Security
 import Foundation
 
 /// Checks GitHub Releases for a newer Softly and swaps it in. The release
-/// asset is the zipped app bundle that CI builds for every tag.
+/// asset is the zipped app bundle signed and notarized for distribution.
 @MainActor
 final class Updater {
     struct Release: Sendable {
@@ -109,11 +110,23 @@ final class Updater {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("softly-update-\(UUID().uuidString)")
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: work) }
         try run("/usr/bin/ditto", ["-x", "-k", zip.path, work.path])
         guard let fresh = try fm.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
             .first(where: { $0.pathExtension == "app" }) else { throw UpdateError.badArchive }
-        // CI builds are ad-hoc signed; without this Gatekeeper refuses the download.
-        try? run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", fresh.path])
+        // Reject unsigned, modified or differently signed apps before swapping.
+        var running: SecStaticCode?
+        var requirement: SecRequirement?
+        var candidate: SecStaticCode?
+        let flags = SecCSFlags(rawValue: 0)
+        guard SecStaticCodeCreateWithPath(current as CFURL, flags, &running) == errSecSuccess, let running,
+              SecCodeCopyDesignatedRequirement(running, flags, &requirement) == errSecSuccess,
+              let requirement,
+              SecStaticCodeCreateWithPath(fresh as CFURL, flags, &candidate) == errSecSuccess,
+              let candidate,
+              SecStaticCodeCheckValidity(candidate, flags, requirement) == errSecSuccess
+        else { throw UpdateError.badSignature }
+        try run("/usr/sbin/spctl", ["--assess", "--type", "execute", fresh.path])
         let previous = current.deletingLastPathComponent().appendingPathComponent("Softly.previous.app")
         try? fm.removeItem(at: previous)
         try fm.moveItem(at: current, to: previous)
@@ -126,7 +139,7 @@ final class Updater {
         // Relaunch once this process has exited.
         let relaunch = Process()
         relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
-        relaunch.arguments = ["-c", "sleep 1; /usr/bin/open \"\(current.path)\""]
+        relaunch.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", current.path]
         try relaunch.run()
     }
 
@@ -141,11 +154,12 @@ final class Updater {
 }
 
 enum UpdateError: LocalizedError {
-    case noRelease, badArchive, commandFailed(String)
+    case noRelease, badArchive, badSignature, commandFailed(String)
 
     var errorDescription: String? {
         switch self {
         case .noRelease: return "No release found"
+        case .badSignature: return "The update could not be verified. Your current copy is unchanged."
         case .badArchive: return "The download was not an app"
         case .commandFailed(let c): return "\(c) failed"
         }

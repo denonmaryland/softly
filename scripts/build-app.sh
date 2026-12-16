@@ -18,8 +18,10 @@ if [[ -z $IDENTITY ]]; then
   fi
 fi
 
-swift build -c release
-BIN=$(swift build -c release --show-bin-path)
+# Always ship a universal app, including when CI runs on Apple silicon.
+arches=(--arch arm64 --arch x86_64)
+BIN=$(swift build -c release "${arches[@]}" --show-bin-path)
+swift build -c release "${arches[@]}"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
@@ -66,6 +68,14 @@ else
   codesign --force --sign "$IDENTITY" "$APP"
 fi
 codesign --verify --deep --strict "$APP"
+# A universal launcher still fails at startup if any embedded library is thin.
+for binary in MacOS/Softly Frameworks/{whisper.framework/whisper,CTranscribe.framework/CTranscribe} Resources/libSoftlyNowPlaying.dylib; do
+  slices=" $(lipo -archs "$APP/Contents/$binary") "
+  if [[ $slices != *" arm64 "* || $slices != *" x86_64 "* ]]; then
+    echo "Expected arm64 and x86_64 in $binary, found$slices" >&2
+    exit 1
+  fi
+done
 echo "Built $APP (signed: $IDENTITY)"
 codesign -d -r- "$APP" 2>&1 | tail -1
 
