@@ -235,39 +235,31 @@ dialog .under {display:table; margin:16px auto 0}
   .preview {margin-top:42px}
 }
 
-main .wrap {padding:clamp(38px,4vw,64px) 0}
-.more {margin:auto auto 14px; flex:none}
-footer.wrap a {display:flex; align-items:center}
-footer.wrap {border-top:1px solid var(--rule); padding:24px 0}
-footer .button {margin-right:auto}
-.demo {margin:28px 0 16px}
-.stage {padding:24px}
-.sheet {padding:22px}
-.sheet p {margin-bottom:10px}
-.bench,.price {padding:26px}
-summary {padding:13px 0}
+#info {width:min(970px,94%); max-height:90dvh; padding:46px 40px 18px; overscroll-behavior:contain}
+#info .wrap {width:100%; border:0}
+#info [hidden] {display:none}
+#info .demo {margin:24px 0 14px}
+#info .stage {padding:22px}
+#info .sheet {padding:22px}
+#info .sheet p {margin-bottom:12px}
+#info .fine {font-size:13px}
+#info footer {padding:16px 0 0; border-top:1px solid var(--rule); margin-top:22px}
+#info form {position:sticky; top:0; z-index:1; height:0}
+#info form .round {top:-34px; right:-28px; background:var(--panel)}
 @media(max-width:850px) {
-  main .wrap {max-width:590px}
-  main h2 {font-size:clamp(40px,8vw,52px)}
-  main p {font-size:16px}
-  .split,.demo {gap:18px}
-  h2+p,.split p+p,.under {margin-top:12px}
-  .choices {display:flex; gap:5px}
-  .choices button {border:1px solid var(--rule); border-radius:12px; padding:8px; text-align:center}
-  .choices button[aria-pressed=true] {background:var(--panel);border-color:var(--accent)}
-  .choices strong {font-size:14px; line-height:1.25}
-  .choices span {display:none}
-  .stage {padding:0}
-  .sheet {padding:16px}
-  .sheet p {min-height:2.8em; margin:6px 0; font-size:16px}
-  .bench,.price {padding:19px}
-  .clips {margin:14px 0}
-  summary {font-size:16px; padding:11px 0}
-  footer.wrap {flex-wrap:wrap;gap:6px 15px}
-  footer .button {width:100%}
-}
-@media(max-height:740px) {
-  .more {display:none}
+  #info {padding:44px 20px 12px}
+  #info form .round {top:-37px; right:-12px}
+  #info h2 {font-size:38px; padding-right:16px}
+  #info .demo,#info .split {gap:16px}
+  #info .choices {display:flex; gap:5px}
+  #info .choices button {border:1px solid var(--rule); border-radius:12px; padding:7px; text-align:center}
+  #info .choices button[aria-pressed=true] {background:var(--panel);border-color:var(--accent)}
+  #info .choices strong {font-size:14px; line-height:1.25}
+  #info .choices span {display:none}
+  #info .stage {padding:0}
+  #info .sheet {padding:16px}
+  #info .sheet p {min-height:2.8em; margin:6px 0; font-size:16px}
+  #info footer {padding:0; margin-top:12px}
 }
 @media(max-height:740px) and (min-width:541px) {
   .hero {padding-top:4svh}
@@ -288,3 +280,4 @@ summary {padding:13px 0}
   .hero>p {margin-top:12px}
   .message {margin-top:7px}
 }
+#info footer a {display:flex; align-items:center}

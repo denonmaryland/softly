@@ -115,7 +115,38 @@ function play(i) {
   }, 275);
 }
 const chooseExample = choices('.choices', play);
-$('#try').onclick = () => chooseExample(0);
+const info = $('#info');
+function showInfo(hash) {
+  const panels = [...info.querySelectorAll(':scope > section')];
+  const panel = panels.find(item => '#' + item.id === hash);
+  if (!panel) return;
+  panels.forEach(item => item.hidden = item !== panel);
+  info.setAttribute('aria-label', panel.querySelector('h2').textContent);
+  info.showModal();
+  info.scrollTop = 0;
+}
+document.querySelectorAll('#sections a, #try').forEach(link => {
+  link.setAttribute('aria-haspopup', 'dialog');
+  link.onclick = event => {
+    event.preventDefault();
+    if (menu.getAttribute('aria-expanded') === 'true') {
+      toggleMenu(false);
+      menu.focus();
+    }
+    showInfo(link.hash);
+    if (link.id === 'try') chooseExample(0);
+  };
+});
+info.onclick = event => {
+  const rect = info.getBoundingClientRect();
+  if (event.target === info && (event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom)) info.close();
+};
+info.onclose = () => {
+  clearInterval(playback);
+  $('#spoken').textContent = examples[selected][0];
+  $('#written').textContent = examples[selected][1];
+};
 $('.choices').addEventListener('click', event => {
   if (event.target.closest('button') && matchMedia('(max-width:850px)').matches) {
     $('.stage').scrollIntoView({block:'nearest'});
@@ -193,3 +224,5 @@ document.addEventListener('keydown', event => {
 document.addEventListener('focusin', event => {
   if (!event.target.closest('nav')) toggleMenu(false);
 });
+
+showInfo(location.hash);

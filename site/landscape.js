@@ -12,7 +12,7 @@
   const clamp = v => Math.min(1, Math.max(0, v));
   const hash = (x,y) => ((Math.imul(x,73856093) ^ Math.imul(y,19349663)) >>> 0) % 997 / 997;
   const art = new Image();
-  let night, w, h, cells, frame, last = -100, visible = true;
+  let night, w, h, cells, frame, last = -100;
 
   function sample() {
     if (!art.complete || !art.naturalWidth) return;
@@ -103,7 +103,7 @@
     start();
   }
   function start() {
-    if(visible && !frame && cells && !motion.matches && !document.hidden && !document.querySelector('dialog[open]')) {
+    if(!frame && cells && !motion.matches && !document.hidden && !document.querySelector('dialog[open]')) {
       frame=requestAnimationFrame(tick);
     }
   }
@@ -124,10 +124,6 @@
   document.addEventListener('visibilitychange',start);
   document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('close',start));
   new MutationObserver(load).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    start();
-  }).observe(scene);
   new ResizeObserver(sample).observe(scene);
   art.onload=sample;
   load();
