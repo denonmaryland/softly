@@ -21,8 +21,6 @@ final class DictationEngine {
     private let whisper = Transcriber()
     private let parakeet = ParakeetTranscriber()
     private let instant = InstantTranscriber()
-    /// Instant decodes as audio arrives: every 100 ms the new samples go in.
-    private var feedTimer: Timer?
     private var streaming: Bool { transcriber === instant }
     /// The engine the current speech model uses; set by loadModel.
     private var transcriber: SpeechBackend
@@ -149,8 +147,14 @@ final class DictationEngine {
             return
         }
         do {
-            try recorder.start()
+            if streaming {
+                instant.begin(vocabulary: Settings.vocabulary)
+                try recorder.start { [instant] in instant.feed($0) }
+            } else {
+                try recorder.start()
+            }
         } catch {
+            if streaming { instant.cancel() }
             NSSound.beep()
             _ = controller.send(.reset, now: PillModel.now, state: .idle)
             return
@@ -168,30 +172,12 @@ final class DictationEngine {
         committed = 0
         chunkInFlight = false
         chunkTimer?.invalidate()
-        feedTimer?.invalidate()
-        if streaming {
-            instant.begin(vocabulary: Settings.vocabulary)
-            let feed = Timer(timeInterval: 0.1, repeats: true) { _ in
-                MainActor.assumeIsolated { [weak self] in self?.feedAhead() }
-            }
-            RunLoop.main.add(feed, forMode: .common)
-            feedTimer = feed
-            return
-        }
+        if streaming { return }
         let timer = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { [weak self] in self?.transcribeAhead() }
         }
         RunLoop.main.add(timer, forMode: .common)
         chunkTimer = timer
-    }
-
-    /// Instant: hands the engine what was captured since the last call.
-    private func feedAhead() {
-        guard state == .recording else { return }
-        let pending = recorder.pending(from: committed)
-        guard !pending.isEmpty else { return }
-        committed += pending.count
-        instant.feed(pending)
     }
 
     /// Once a second while recording: when enough audio has piled up and
@@ -228,8 +214,19 @@ final class DictationEngine {
         guard state == .recording else { return }
         capTimer?.invalidate()
         chunkTimer?.invalidate()
-        feedTimer?.invalidate()
-        let (samples, peak) = recorder.stop()
+        let token = session
+        var hasSpeech = false
+        let (samples, peak) = recorder.stop { [self] count, peak in
+            guard streaming else { return }
+            hasSpeech = Double(count) / 16_000 >= Settings.minimumSpeech && peak >= Settings.silenceRMS
+            guard hasSpeech else { instant.cancel(); return }
+            instant.finish { text in
+                Task { @MainActor [weak self] in
+                    guard let self, self.session == token, self.state == .transcribing else { return }
+                    self.finish(text)
+                }
+            }
+        }
         Sounds.playClose()
         closePlayed = true
         MediaPauser.shared.resume()
@@ -239,20 +236,7 @@ final class DictationEngine {
         pill.setDisplay(.transcribing)
 
         if streaming {
-            // Too short or silent: nothing to say, and nothing is pasted.
-            guard Double(samples.count) / 16_000 >= Settings.minimumSpeech, peak >= Settings.silenceRMS else {
-                instant.cancel()
-                finish(nil)
-                return
-            }
-            if committed < samples.count { instant.feed(Array(samples[committed...])) }
-            let token = session
-            instant.finish { text in
-                Task { @MainActor [weak self] in
-                    guard let self, self.session == token, self.state == .transcribing else { return }
-                    self.finish(text)
-                }
-            }
+            if !hasSpeech { finish(nil) }
             return
         }
 
@@ -261,7 +245,6 @@ final class DictationEngine {
             finish(nil)
             return
         }
-        let token = session
         guard committed > 0 else {
             transcriber.transcribe(samples, context: "") { text in
                 Task { @MainActor [weak self] in
@@ -327,12 +310,11 @@ final class DictationEngine {
         session += 1
         capTimer?.invalidate()
         chunkTimer?.invalidate()
-        feedTimer?.invalidate()
-        if streaming { instant.cancel() }
         if state == .recording {
             recorder.stop()
             MediaPauser.shared.resume()
         }
+        if streaming { instant.cancel() }
         GlowOverlay.shared.stop()
         state = .idle
         hidePill()

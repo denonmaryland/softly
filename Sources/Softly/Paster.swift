@@ -18,13 +18,10 @@ enum Paster {
         }
         let board = NSPasteboard.general
         board.clearContents()
-        board.setString(text, forType: .string)
-        // Give the pasteboard server a moment to publish before the shortcut,
-        // and the app a moment to take the paste before Return.
-        after(0.03) {
-            send(vKey, flags: .maskCommand)
-            if submit { after(0.12) { send(returnKey) } }
-        }
+        // The write is synchronous. Never paste stale contents if it fails.
+        guard board.setString(text, forType: .string) else { return }
+        send(vKey, flags: .maskCommand)
+        if submit { after(0.12) { send(returnKey) } }
     }
 
     nonisolated private static func send(_ key: CGKeyCode, flags: CGEventFlags = []) {

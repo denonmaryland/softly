@@ -14,26 +14,20 @@ final class AudioRecorder: @unchecked Sendable {
     var onInterrupted: () -> Void = {}
 
     private var engine = AVAudioEngine()
-    private let lock = NSLock()
-    private var samples: [Float] = []
-    private var level: Double = 0
-    private var peak: Double = 0
-    private var converter: AVAudioConverter?
+    private var capture: CaptureBuffer?
     private var running = false
     private var configObserver: NSObjectProtocol?
     private let whisperFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
     )!
 
-    var currentRMS: Double { lock.withLock { level } }
+    var currentRMS: Double { capture?.currentRMS ?? 0 }
 
-    /// A copy of the samples captured so far, from `start` on, for
-    /// transcribing while recording continues.
     func pending(from start: Int) -> [Float] {
-        lock.withLock { start < samples.count ? Array(samples[start...]) : [] }
+        capture?.pending(from: start) ?? []
     }
 
-    func start() throws {
+    func start(enqueue: (@Sendable ([Float]) -> Void)? = nil) throws {
         guard !running else { return }
         let input = engine.inputNode
         // A microphone picked in the window; otherwise the system default.
@@ -47,15 +41,9 @@ final class AudioRecorder: @unchecked Sendable {
         guard let converter = AVAudioConverter(from: format, to: whisperFormat) else {
             throw RecorderError.converterUnavailable
         }
-        self.converter = converter
-        lock.withLock {
-            samples.removeAll(keepingCapacity: true)
-            samples.reserveCapacity(16_000 * 60)
-            level = 0
-            peak = 0
-        }
+        let capture = CaptureBuffer(enqueue: enqueue)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            self?.process(buffer)
+            self?.process(buffer, converter: converter, capture: capture)
         }
         engine.prepare()
         do {
@@ -64,6 +52,7 @@ final class AudioRecorder: @unchecked Sendable {
             input.removeTap(onBus: 0)
             throw error
         }
+        self.capture = capture
         running = true
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
@@ -75,9 +64,13 @@ final class AudioRecorder: @unchecked Sendable {
 
     /// Stops capture and returns the 16 kHz samples plus the loudest RMS seen.
     @discardableResult
-    func stop() -> (samples: [Float], peak: Double) {
+    func stop(onCaptured: ((Int, Double) -> Void)? = nil) -> (samples: [Float], peak: Double) {
+        if running { engine.inputNode.removeTap(onBus: 0) }
+        let result = capture?.finish() ?? (samples: [Float](), peak: 0.0)
+        capture = nil
+        // Let recognition finish in parallel with Core Audio shutdown.
+        onCaptured?(result.samples.count, result.peak)
         if running {
-            engine.inputNode.removeTap(onBus: 0)
             engine.stop()
             running = false
             if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
@@ -85,25 +78,12 @@ final class AudioRecorder: @unchecked Sendable {
             // A fresh engine picks up the current default device and format next time.
             engine = AVAudioEngine()
         }
-        converter = nil
-        return lock.withLock {
-            let result = (samples, peak)
-            samples = []
-            level = 0
-            peak = 0
-            return result
-        }
+        return result
     }
 
-    private func process(_ buffer: AVAudioPCMBuffer) {
-        if let channels = buffer.floatChannelData {
-            let rms = rootMeanSquare(UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)))
-            lock.withLock {
-                level = rms
-                peak = max(peak, rms)
-            }
-        }
-        guard let converter else { return }
+    private func process(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter, capture: CaptureBuffer) {
+        guard let channels = buffer.floatChannelData else { return }
+        let rms = rootMeanSquare(UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength)))
         let ratio = whisperFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: whisperFormat, frameCapacity: capacity) else { return }
@@ -112,7 +92,7 @@ final class AudioRecorder: @unchecked Sendable {
         converter.convert(to: out, error: &error) { _, status in feed.next(status) }
         guard error == nil, let data = out.floatChannelData else { return }
         let chunk = UnsafeBufferPointer(start: data[0], count: Int(out.frameLength))
-        lock.withLock { samples.append(contentsOf: chunk) }
+        capture.append(Array(chunk), rms: rms)
     }
 }
 
