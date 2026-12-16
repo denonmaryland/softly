@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2
+
+- Updated the Omarchy guide with Instant setup, microphone use, media
+  controls, spoken corrections and update instructions. The Linux plugin
+  runs the same code as 0.7.1. The app changes in this release are for Mac.
+- Upgrading from 0.6.2? See the 0.7.0 and 0.7.1 entries below for Instant,
+  cleanup, glow shuffle and Omarchy's dictation keys.
+
 ## 0.7.1
 
 - Say "scratch that" to take back the sentence you just said: "Send it
@@ -19,10 +27,10 @@
 - Instant cleans up what you said, like T3 Code: fillers ("um", "uh",
   "like", "you know"), false starts and repeated words come out, and
   punctuation, capitals and numbers are fixed ("five thirty pm" becomes
-  "5:30 pm", "twenty five dollars" "$25"), without rewriting any word. Hex's
-  cleanup tagger runs on the CPU in about 10 ms after Parakeet; when it is
-  not installed, fails or misses its deadline, fillers come off by word list
-  as before. "Remove filler words" turns both off. About 27 MB more, fetched
+  "5:30 pm", "twenty five dollars" becomes "$25"). Hex's cleanup tagger
+  runs on the CPU in about 10 ms after Parakeet. If it is missing, fails or
+  misses its deadline, a word list removes fillers. Setting
+  `"removeFillerWords": false` turns both off. About 27 MB more, fetched
   and checked once. An Instant engine is now brought up to date in the
   background after a plugin update.
 - Shuffled glows keep the strength and reach you tuned your look to.

@@ -22,7 +22,7 @@ Speech recognition runs on your computer. No account, subscription or monthly wo
 | --- | --- | --- | --- |
 | macOS 14+ on Apple silicon | [Mac disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg) | [Mac guide](#the-mac-app) | <kbd>Right Option</kbd> |
 | Windows 10 (1809+) or 11, x64 | [Windows ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-windows.zip) | [Windows guide](#the-windows-app) | <kbd>Right Alt</kbd> |
-| Omarchy Linux 4.0.x or 4.5 | [Plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) | [Omarchy guide](#omarchy-linux) | <kbd>F9</kbd> |
+| Omarchy Linux 4.0.x, 4.5 or 4.6 | [Plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) | [Omarchy guide](#omarchy-linux) | <kbd>F9</kbd> |
 
 Download a speech model once, then dictate offline. The [latest release](https://github.com/denonmaryland/softly/releases/latest) also includes a Mac ZIP and release notes.
 
@@ -127,9 +127,15 @@ Quit Softly from the tray and delete the folder you unzipped. Remove `%APPDATA%\
 
 ## Omarchy Linux
 
-Install Voxtype and its Whisper model first. On Omarchy 4.0.x use **Install → AI → Dictation**. On 4.5 choose **Setup → Defaults → Dictation → Voxtype**.
+Install Voxtype and its Whisper model first. On Omarchy 4.0.x use **Install → AI → Dictation**. On 4.5 and 4.6 choose **Setup → Defaults → Dictation → Voxtype**.
 
-For a fresh install, download the [plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) and run these commands from the download folder.
+For updates from the panel, install from the [plugin repository](https://github.com/denonmaryland/omarchy-softly).
+
+```bash
+omarchy plugin add https://github.com/denonmaryland/omarchy-softly --enable
+```
+
+For a manual install, download the [plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) and run these commands from the download folder.
 
 ```bash
 mkdir -p ~/.config/omarchy/plugins
