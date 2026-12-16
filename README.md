@@ -35,7 +35,7 @@ Download a speech model once, then dictate offline. The [latest release](https:/
 - **Clean up speech.** Instant can remove fillers, repeats and false starts, and format numbers and punctuation. “Um, send it at five thirty” can become “Send it at 5:30.”
 - **Send hands-free.** Enable **Say “submit” to send** and finish a dictation with “submit” to press Enter after pasting. This is off by default.
 - **Pause your music.** Softly can pause supported players during a recording and resume them afterwards. On Omarchy it can also mute audio streams that lack playback controls.
-- **See when the mic is open.** A small pill shows the waveform and elapsed time. Choose from 11 styles on Mac and Windows, or match your desktop theme on Omarchy. On Mac and Omarchy, choose from 51 window glows that respond to your voice, or shuffle them. Preview and customise looks in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/) and import them on Omarchy.
+- **See when the mic is open.** A small pill shows the waveform and elapsed time. On Mac, it disappears as soon as you stop recording. Press Esc to cancel while transcription is still pending. Choose from 11 styles on Mac and Windows, or match your desktop theme on Omarchy. On Mac and Omarchy, choose from 51 window glows that respond to your voice, or shuffle them. Preview and customise looks in the [Glow Lab](https://denonmaryland.github.io/softly/glow-lab/) and import them on Omarchy.
 
 <div align="center">
 <img src="Linux/plugin/docs/pill-themes.gif" alt="The recording pill changes colour with the Omarchy desktop theme" width="760">
