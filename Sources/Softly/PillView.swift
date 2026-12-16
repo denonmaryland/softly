@@ -26,8 +26,8 @@ struct PillView: View {
 
 /// Everything one frame needs, sampled on the main thread.
 struct PillFrame {
-    var presence, surface, content, processing, completion, glow, hover, pressScale: Double
-    var envelope, phase: Double
+    var presence, hover, pressScale: Double
+    var envelope: Double
     var shown: [Double]
     var timerText: String
     var glyphLines: [GlyphLine]
@@ -39,11 +39,6 @@ struct PillRenderer {
     let palette: Palette
 
     private var presence: Double { frame.presence }
-    private var surface: Double { frame.surface }
-    private var content: Double { frame.content }
-    private var processing: Double { frame.processing }
-    private var completion: Double { frame.completion }
-    private var glow: Double { frame.glow }
     private var hover: Double { frame.hover }
 
     private func capsule(_ rect: CGRect) -> Path {
@@ -54,8 +49,6 @@ struct PillRenderer {
         let p = presence
         let size = PillGeometry.panelSize
         var ctx = context
-        // The whole surface is composited once, then faded, lifted and scaled.
-        ctx.opacity = surface
         ctx.translateBy(x: size.width / 2, y: size.height / 2 + 4 * (1 - p))
         ctx.scaleBy(x: 0.96 + 0.04 * p, y: 0.96 + 0.04 * p)
         ctx.translateBy(x: -size.width / 2, y: -size.height / 2)
@@ -106,25 +99,19 @@ struct PillRenderer {
         let g = PillGeometry.groove
         let floor = palette.floor
         let accent = palette.accent
-        let c = completion, pr = processing, cp = content
         var ctx = context
-        ctx.opacity *= cp
         ctx.translateBy(x: g.minX, y: g.minY)
         ctx.drawLayer { layer in
             let full = CGRect(x: 0, y: 0, width: g.width, height: g.height)
             // Lower lip catches the backlight; the upper edge falls into shadow.
-            layer.fill(capsule(full), with: .color(floor.tint(accent.alpha(0.12 + 0.1 * glow)).color))
+            layer.fill(capsule(full), with: .color(floor.tint(accent.alpha(0.22)).color))
             layer.fill(capsule(CGRect(x: 0, y: 0, width: g.width, height: g.height - 1)),
                        with: .color(floor.darker(palette.isLight ? 1.15 : 1.6).color))
             let floorRect = CGRect(x: 0, y: 1.25, width: g.width, height: g.height - 2.25)
             layer.fill(capsule(floorRect), with: .color(floor.color))
 
-            // Backlight, blooming from the centre as the content arrives.
             var light = layer
-            light.opacity *= glow * (0.82 + 0.18 * frame.envelope)
-            light.translateBy(x: g.width / 2, y: 0)
-            light.scaleBy(x: 0.55 + 0.45 * cp, y: 1)
-            light.translateBy(x: -g.width / 2, y: 0)
+            light.opacity *= 0.82 + 0.18 * frame.envelope
             light.fill(capsule(floorRect), with: .linearGradient(
                 Gradient(stops: [
                     .init(color: accent.alpha(0).color, location: 0),
@@ -149,32 +136,15 @@ struct PillRenderer {
             for i in 0..<Waveform.barCount {
                 let fromCentre = abs(Double(i) - 9) / 9
                 let taper = 1 - 0.65 * fromCentre
-                // Centre-out reveal: the outermost bar trails by ~60 ms.
-                let reveal = clamp01((cp - 0.35 * fromCentre) / 0.65)
-                let live = shown[i] * taper
-                let busy = 0.15 + 0.32 * (0.5 + 0.5 * sin(frame.phase * 6 - Double(i) * 0.55))
-                let activity = (live * (1 - pr) + busy * pr) * (1 - c)
-                let home = 8 + Double(i) * 4.917
-                // On completion the waveform gathers into the centre dot.
-                let x = home + (52.25 - home) * c
-                let height = 2.5 + min(1, activity) * 13
-                let alpha = (0.95 - 0.25 * pr) * reveal * (1 - ramp(0.35, 0.9, c))
-                guard alpha > 0.001 else { continue }
+                let x = 8 + Double(i) * 4.917
+                let height = 2.5 + min(1, shown[i] * taper) * 13
                 var bar = layer
-                bar.opacity *= alpha
+                bar.opacity *= 0.95
                 bar.fill(Path(roundedRect: CGRect(x: x, y: (g.height - height) / 2, width: 2.5, height: height),
                               cornerRadius: 1.25),
                          with: .color(palette.foreground.color))
             }
 
-            let dotAlpha = ramp(0.3, 0.85, c)
-            if dotAlpha > 0.001 {
-                let d = 5 * (0.5 + 0.5 * c)
-                var dot = layer
-                dot.opacity *= dotAlpha
-                dot.fill(Path(ellipseIn: CGRect(x: g.width / 2 - d / 2, y: g.height / 2 - d / 2, width: d, height: d)),
-                         with: .color(palette.foreground.color))
-            }
         }
     }
 
@@ -184,10 +154,9 @@ struct PillRenderer {
         let area = CGRect(x: 112, y: 0, width: 41, height: PillGeometry.pebble.height)
         let center = CGPoint(x: area.midX, y: area.midY)
         let scale = frame.pressScale
-        let timerMix = (1 - processing) * (1 - completion) * (1 - hover)
+        let timerMix = 1 - hover
 
         var ctx = context
-        ctx.opacity *= content
         ctx.translateBy(x: center.x, y: center.y)
         ctx.scaleBy(x: scale, y: scale)
 

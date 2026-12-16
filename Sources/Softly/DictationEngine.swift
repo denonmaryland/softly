@@ -1,13 +1,14 @@
 import AppKit
 import DictationCore
 
-/// Recording lifecycle, matching the Linux plugin:
-/// tap/hold → record → transcribe → paste → ✓ → close.
-/// Esc or clicking × cancels and discards at any point.
+/// The pill tracks capture only. Esc can still cancel pending transcription.
 @MainActor
 final class DictationEngine {
     let pill: PillModel
-    private(set) var state: RecorderState = .idle
+    private(set) var state: RecorderState = .idle {
+        didSet { onCancellationChange(state != .idle || pill.previewing) }
+    }
+    var onCancellationChange: (Bool) -> Void = { _ in }
     private(set) var modelStatus: Transcriber.Status = .loading
     var onStatusChange: () -> Void = {}
     /// Called with each pasted transcript, for the window's Recent list.
@@ -34,10 +35,6 @@ final class DictationEngine {
     private var chunkInFlight = false
     /// Bumped on every start/cancel so stale timers and results are ignored.
     private var session = 0
-    /// The closing sound plays on the key press that stops listening; the pill
-    /// leaves only after the transcript, the paste and the ✓, too late for it.
-    private var closePlayed = false
-
     init(pill: PillModel) {
         self.pill = pill
         transcriber = whisper
@@ -83,9 +80,9 @@ final class DictationEngine {
         handle(.cancel)
     }
 
-    /// Esc: swallowed only while the pill is up.
+    /// Keep cancellation active until the transcript is dispatched.
     func escape() -> Bool {
-        guard pill.showing else { return false }
+        guard state != .idle || pill.previewing else { return false }
         cancelNow()
         return true
     }
@@ -94,10 +91,9 @@ final class DictationEngine {
         if pill.previewing {
             session += 1
             GlowOverlay.shared.stop()
-            hidePill(silent: true)
-        } else if state == .idle {
-            hidePill()
-        } else {
+            pill.hide()
+            onCancellationChange(false)
+        } else if state != .idle {
             handle(.cancel)
         }
     }
@@ -108,6 +104,7 @@ final class DictationEngine {
         session += 1
         let token = session
         pill.beginSession(preview: true)
+        onCancellationChange(true)
         // The glow plays along, on a made-up voice.
         let begun = ProcessInfo.processInfo.systemUptime
         GlowOverlay.shared.start {
@@ -117,9 +114,9 @@ final class DictationEngine {
         after(3.2) { [weak self] in
             guard self?.session == token else { return }
             GlowOverlay.shared.stop()
-            self?.pill.setDisplay(.transcribing)
+            self?.pill.hide()
+            self?.onCancellationChange(false)
         }
-        after(4.6) { [weak self] in if self?.session == token { self?.confirmAndClose() } }
     }
 
     // MARK: Gesture actions
@@ -149,11 +146,10 @@ final class DictationEngine {
         }
         session += 1
         state = .recording
-        closePlayed = false
         let ready: @MainActor @Sendable (Bool) -> Void = { [weak self] success in
             guard let self, self.state == .recording else { return }
             guard success else {
-                self.closePlayed = true
+                self.pill.hide()
                 self.handle(.cancel)
                 NSSound.beep()
                 return
@@ -230,13 +226,14 @@ final class DictationEngine {
                 }
             }
         }
-        Sounds.playClose()
-        closePlayed = true
-        MediaPauser.shared.resume()
-        GlowOverlay.shared.stop()
+        // The capture buffer is sealed and Instant is already finishing.
+        // Order the panel out in this event, independent of paste latency.
+        pill.hide()
         state = .transcribing
         _ = controller.send(.reset, now: PillModel.now, state: state)
-        pill.setDisplay(.transcribing)
+        Sounds.playClose()
+        MediaPauser.shared.resume()
+        GlowOverlay.shared.stop()
 
         if streaming {
             if !hasSpeech { finish(nil) }
@@ -288,26 +285,11 @@ final class DictationEngine {
             submit = parts.submit
         }
         // A transcript that was all filler is dropped, unless it said "submit".
-        guard let text, !text.isEmpty || submit else {
-            hidePill()
-            return
-        }
-        // Send the shortcut before publishing history or animating the pill.
-        let sent = Paster.paste(text, submit: submit)
+        guard let text, !text.isEmpty || submit else { return }
+        Paster.paste(text, submit: submit)
         if !text.isEmpty {
             recent = [text] + recent.filter { $0 != text }.prefix(4)
             onDictated(text)
-        }
-        if sent { confirmAndClose() } else { hidePill() }
-    }
-
-    private func confirmAndClose() {
-        guard pill.showing else { return }
-        pill.setDisplay(.complete)
-        let token = session
-        after(0.12) { [weak self] in
-            guard let self, self.session == token else { return }
-            self.hidePill(silent: true)
         }
     }
 
@@ -317,20 +299,15 @@ final class DictationEngine {
         chunkTimer?.invalidate()
         if state == .recording {
             recorder.stop()
+            if pill.onScreen {
+                pill.hide()
+                Sounds.playClose()
+            }
             MediaPauser.shared.resume()
         }
         if streaming { instant.cancel() }
         GlowOverlay.shared.stop()
         state = .idle
-        hidePill()
-    }
-
-    private func hidePill(silent: Bool = false) {
-        guard pill.showing else { return }
-        let wasPreview = pill.previewing
-        pill.hide()
-        if !silent && !wasPreview && !closePlayed { Sounds.playClose() }
-        closePlayed = false
     }
 
     private func scheduled(_ seconds: Double, _ body: @escaping @MainActor () -> Void) -> Timer {

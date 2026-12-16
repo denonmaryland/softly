@@ -10,7 +10,7 @@ struct ShortcutView: View {
             PageHeader(title: "Shortcut",
                        subtitle: "How you start and stop, and what happens around a dictation.")
 
-            GallerySection(title: "Key", detail: "Esc cancels while the pill is up.", first: true) {
+            GallerySection(title: "Key", detail: "Esc cancels recording or pending transcription.", first: true) {
                 VStack(spacing: 0) {
                     HStack(spacing: 14) {
                         if state.capturingHotkey {

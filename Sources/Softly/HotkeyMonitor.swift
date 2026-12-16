@@ -5,7 +5,7 @@ import CoreGraphics
 ///
 /// Trigger: the chosen key alone, Right Option by default (F9 is a media key
 /// on Mac keyboards, so a function key is opt-in). Esc is swallowed only
-/// while the pill is showing, so apps get it otherwise. Typing any key while
+/// during dictation and preview, so apps get it otherwise. Typing any key while
 /// the trigger is held (an Option shortcut or accented character) is
 /// reported as a chord so a stray recording can be discarded.
 @MainActor
@@ -22,8 +22,7 @@ final class HotkeyMonitor {
     var onChord: () -> Void = {}
     /// Called on the main thread when Esc is swallowed.
     var onEscape: () -> Void = {}
-    /// Esc is swallowed (and onEscape called) only while this is true: the
-    /// pill is showing. Kept up to date by the delegate.
+    /// Includes pending transcription even after the pill disappears.
     var swallowEscape = false {
         didSet { tapState.set { $0.swallowEscape = swallowEscape } }
     }
