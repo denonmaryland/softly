@@ -19,9 +19,9 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="style.css?v=ascii2">
-  <script src="softly.js?v=ascii2" defer></script>
-  <script src="landscape.js?v=ascii2" defer></script>
+  <link rel="stylesheet" href="style.css?v=scroll3">
+  <script src="softly.js?v=scroll3" defer></script>
+  <script src="landscape.js?v=scroll3" defer></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -68,9 +68,9 @@
       <span id="style-name" role="status">Midnight · Change style</span>
     </div>
   </div>
+  <a href="#features" class="more glass round" aria-label="Explore features"><svg><use href="#down"/></svg></a>
 </header>
-<dialog id="info" aria-label="About Softly">
-  <form method="dialog"><button class="round" aria-label="Close"><svg><use href="#close"/></svg></button></form>
+<main>
   <section id="features" class="wrap">
     <div class="center">
       <h2>Say it <em>your way.</em></h2>
@@ -138,12 +138,14 @@
       <details><summary>Why won’t my Mac open Softly?</summary><p>The Mac app is ad-hoc signed and hasn’t been notarized by Apple. If you trust the GitHub download, try opening Softly once, then go to System Settings → Privacy &amp; Security → Open Anyway. <a href="https://github.com/denonmaryland/softly#the-mac-app">Read the Mac guide</a>.</p></details>
     </div>
   </section>
-  <footer>
+</main>
+<footer class="wrap">
+    <a class="button primary" href="https://github.com/denonmaryland/softly/releases/latest" data-download>Download Softly <svg><use href="#down"/></svg></a>
     <a href="glow-lab/">Glow Lab</a>
     <a href="https://github.com/denonmaryland/softly/releases/latest">Release notes</a>
     <button id="share">Copy link</button>
-  </footer>
-</dialog>
+    <a href="#top">Back to top ↑</a>
+</footer>
 <dialog id="downloads" aria-labelledby="download-title">
   <form method="dialog"><button class="round" aria-label="Close"><svg><use href="#close"/></svg></button></form>
   <h2 id="download-title">Get <em>Softly.</em></h2>

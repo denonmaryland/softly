@@ -31,14 +31,25 @@ async function check() {
         return [el.scrollHeight, el.scrollWidth, getComputedStyle(document.querySelector('.scenery')).backgroundImage,
           Object.keys(document.querySelector('.ascii').dataset)];
       });
-      assert.deepEqual(result, [height, width, 'none', ['fillText']]);
+      assert.deepEqual(result.slice(1), [width, 'none', ['fillText']]);
+      assert(result[0] > height);
+      await page.addStyleTag({content:'html {scroll-behavior:auto}'});
+      await page.evaluate(() => scrollTo(0, 0));
       for (const id of ['features', 'speed', 'pricing', 'faq']) {
         if (width <= 700) await page.tap('#menu');
         await page.tap('#sections a[href="#' + id + '"]');
-        assert(await page.isVisible('#info[open] #' + id));
-        await page.tap('#info form button');
+        await page.waitForFunction(id => location.hash === '#' + id &&
+          document.getElementById(id).getBoundingClientRect().top < innerHeight &&
+          document.getElementById(id).getBoundingClientRect().bottom > 0, id);
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+        await page.evaluate(() => scrollTo(0, 0));
       }
-      await page.tap('[data-download]');
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      const bottom = await page.evaluate(() => [
+        document.documentElement.scrollHeight, Math.round(document.querySelector('footer').getBoundingClientRect().bottom)
+      ]);
+      assert.deepEqual(bottom, [result[0], height]);
+      await page.tap('footer [data-download]');
       assert(await page.isVisible('#downloads[open]'));
       await page.keyboard.press('Escape');
       console.log('Passed', width, height);
