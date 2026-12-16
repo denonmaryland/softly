@@ -23,7 +23,13 @@ async function check() {
     });
     for (const [width, height] of [[320,568], [390,844], [667,375], [768,1024], [1280,720], [1440,900]]) {
       await page.setViewportSize({ width, height });
-      await page.goto(process.argv[2] || 'https://denonmaryland.github.io/softly/');
+      const url = new URL(process.argv[2] || 'https://denonmaryland.github.io/softly/');
+      await page.goto('about:blank'); // Force a fresh load instead of same-page hash navigation.
+      await page.goto(url.href + '#pricing');
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.equal(page.url(), url.href);
+      await page.reload();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForSelector('.ascii[data-fill-text]');
       assert.equal(await page.getAttribute('#theme', 'aria-label'), 'Switch to day');

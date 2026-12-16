@@ -225,4 +225,7 @@ document.addEventListener('focusin', event => {
   if (!event.target.closest('nav')) toggleMenu(false);
 });
 
-showInfo(location.hash);
+// Old section bookmarks should land on the hero, even after a refresh.
+if ([...info.querySelectorAll(':scope > section')].some(panel => location.hash === '#' + panel.id)) {
+  history.replaceState(history.state, '', location.pathname + location.search);
+}
