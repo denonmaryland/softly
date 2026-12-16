@@ -20,7 +20,7 @@ Speech recognition runs on your computer. No account, subscription or monthly wo
 
 | Platform | Latest build | Setup | Default key |
 | --- | --- | --- | --- |
-| macOS 14+ on Apple silicon | [Mac disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg) | [Mac guide](#the-mac-app) | <kbd>Right Option</kbd> |
+| macOS 14+ on Apple silicon or Intel | [Mac disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg) | [Mac guide](#the-mac-app) | <kbd>Right Option</kbd> |
 | Windows 10 (1809+) or 11, x64 | [Windows ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-windows.zip) | [Windows guide](#the-windows-app) | <kbd>Right Alt</kbd> |
 | Omarchy Linux 4.0.x, 4.5 or 4.6 | [Plugin ZIP](https://github.com/denonmaryland/softly/releases/latest/download/Softly-omarchy.zip) | [Omarchy guide](#omarchy-linux) | <kbd>F9</kbd> |
 
@@ -88,10 +88,10 @@ Softly offers 16 languages plus automatic detection for Whisper. Selecting a lan
 
 ## The Mac app
 
-**Intel MacBooks** need the universal build and macOS 14 or newer. The published 0.7.2 Mac download is Apple silicon only. To build a universal copy from this branch, follow the Mac build instructions below. On Intel, choose **Fast** (about 60 MB), **Balanced** or **Accurate**. These run Whisper locally on the CPU. On Mac, Instant and Parakeet require Apple silicon.
+**Intel MacBooks** need the universal build and macOS 14 or newer. The 0.7.3 disk image includes both architectures. On Intel, choose **Fast** (about 60 MB), **Balanced** or **Accurate**. These run Whisper locally on the CPU. On Mac, Instant and Parakeet require Apple silicon.
 
 1. Open the [disk image](https://github.com/denonmaryland/softly/releases/latest/download/Softly-mac.dmg), drag **Softly** into **Applications** and launch it from there.
-2. The app is ad-hoc signed and lacks Apple notarization. If macOS blocks the first launch and you trust the download, go to **System Settings → Privacy & Security → Open Anyway** next to Softly.
+2. Open the signed and notarized app from Applications. Confirm the first launch if macOS asks.
 3. In setup, choose **Fast** on Intel or **Instant** for English on Apple silicon. **Balanced** supports multiple languages on both. The download can continue while you set permissions. For other languages, choose your language under **Speech** after setup.
 4. Allow **Microphone** for recording, **Input Monitoring** for the shortcut and **Accessibility** for pasting. If macOS offers **Quit & Reopen**, accept it. Setup resumes at the same step. If prompted, select **Restart Softly**.
 5. Once the model is ready, click the practice box, tap <kbd>Right Option</kbd>, speak, then tap again. Choose whether Softly should **Open at login** and click **Done**.
