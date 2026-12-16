@@ -4,13 +4,13 @@
 :root {
   --ink:#101f32; --body:#425061; --paper:#fbfaf5; --panel:#eef3f6; --rule:#162b4029;
   --accent:#245f9e; --glass:#ffffff70; --border:#ffffff94; --frost:#ffffffac;
-  --sky:#acdafe; --hero:#21364b; --mist:#ffffff20; --back:url(meadow.webp);
+  --sky:#e3f3fd; --hero:#21364b;
   color-scheme:light;
 }
 :root.night {
   --ink:#f6f7ff; --body:#b4c1d9; --paper:#0d1425; --panel:#17233e; --rule:#becdf33b;
   --accent:#98c5ff; --glass:#a6b9ff1a; --border:#cddcff45; --frost:#101e42b5;
-  --sky:#05123c; --hero:#d5e2ff; --mist:transparent; --back:url(moonlight.webp);
+  --sky:#020b24; --hero:#d5e2ff;
   color-scheme:dark;
 }
 * {box-sizing:border-box}
@@ -28,8 +28,8 @@ svg {display:inline-block; width:20px; height:20px; fill:none; stroke:currentCol
 .icons {position:absolute; width:0; height:0}
 .center {text-align:center}
 .wrap {width:min(1090px,88%); margin:auto}
-header {isolation:isolate; position:relative; background:var(--sky); min-height:max(690px,100svh); display:flex; flex-direction:column; overflow:hidden}
-.scenery {position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,var(--mist),transparent 72%), var(--back) center/100% 100% no-repeat}
+header {isolation:isolate; position:relative; background:var(--sky); min-height:100dvh; display:flex; flex-direction:column; overflow:hidden}
+.scenery {position:absolute; inset:0; z-index:-1; background:var(--sky)}
 nav,.tools,.links,.brand,.github,.actions,.button,.round,.under,footer,.caption,#replay {display:flex; align-items:center; justify-content:center}
 nav {width:min(91%,1570px); margin:0 auto; height:clamp(76px,11svh,118px); justify-content:space-between; font-size:15px; font-weight:510}
 .brand {gap:8px; font-size:27px; line-height:1; letter-spacing:-.065em; font-weight:635}
@@ -46,7 +46,7 @@ nav {width:min(91%,1570px); margin:0 auto; height:clamp(76px,11svh,118px); justi
 .glass:hover,.round:hover {background-color:var(--frost)}
 .button:hover {transform:translateY(-2px)}
 .button:active,.round:active {transform:scale(.97)}
-.hero {text-align:center; padding:clamp(48px,8svh,120px) 18px 115px}
+.hero {text-align:center; padding:clamp(48px,8svh,120px) 18px 46px}
 h1 {font-size:clamp(84px,min(9.4vw,14svh),162px); line-height:1; letter-spacing:-.026em}
 h1 span {white-space:nowrap}
 h1 em {letter-spacing:-.029em}
@@ -80,11 +80,8 @@ h1 em {letter-spacing:-.029em}
 @keyframes talk {0%,100%{transform:scaleY(.38)} 35%{transform:scaleY(1)} 70%{transform:scaleY(.56)}}
 .paused #bars i,.paused .message i {animation-play-state:paused}
 #timer {font-size:14px; font-weight:520; font-variant-numeric:tabular-nums; width:49px}
-.more {position:absolute; bottom:26px; left:calc(50% - 20px); color:white; background:#1324324a; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid #fff6}
-.more:hover {background:#152a42a1}
 
 /* Interactive examples and benchmark */
-main .wrap {padding:110px 0}
 h2+p {margin-top:22px}
 .demo,.split {display:grid; grid-template-columns:1fr 1.15fr; align-items:center; gap:10%}
 .demo {margin:60px 0 18px; grid-template-columns:.8fr 1.2fr; gap:6%}
@@ -93,7 +90,7 @@ h2+p {margin-top:22px}
 .choices span {color:var(--body); display:block; margin-top:4px}
 .choices button:is([aria-pressed=true],:hover) {border-color:var(--accent)}
 .choices button:is([aria-pressed=true],:hover) strong {color:var(--accent)}
-.stage {border-radius:30px; background:var(--sky) var(--back) center/cover; padding:50px 8%; display:grid; align-items:center}
+.stage {border-radius:30px; background:var(--panel); padding:50px 8%; display:grid; align-items:center}
 .sheet {background:var(--frost); border-radius:20px; padding:30px; box-shadow:0 15px 32px #18304d21}
 .caption {justify-content:start; gap:10px; font-size:14px; font-weight:530; color:var(--body)}
 .caption svg {width:17px; height:17px}
@@ -123,12 +120,7 @@ summary::-webkit-details-marker {display:none}
 summary::after {content:"+"; font-size:24px; font-weight:350}
 details[open] summary::after {content:"−"}
 details p {font-size:16px; padding-bottom:20px}
-#download {background:var(--sky) var(--back) center 47%/cover; padding:86px 20px 190px}
-#download .button {margin:32px auto 0; width:max-content}
-#download .under {color:var(--ink)}
 footer {padding:38px 0; gap:28px; font-weight:500; font-size:15px}
-footer .brand {margin-right:auto; font-size:23px}
-footer .brand svg {width:26px}
 
 /* Downloads */
 dialog {width:min(470px,94%); border:none; background:var(--paper); color:inherit; padding:34px; border-radius:24px; box-shadow:0 26px 80px #00192e40; max-height:90dvh}
@@ -142,11 +134,7 @@ dialog p {font-size:15px; margin-top:14px}
 dialog .button {margin:24px auto 0}
 dialog .under {display:table; margin:16px auto 0}
 
-@media(min-aspect-ratio:21/10) {
-  .scenery {background-size:100% 100%,100% 115%; background-position:center 30%}
-}
 @media(max-aspect-ratio:13/10) {
-  .scenery {background-size:100% 100%,max(100%,135svh) 100%}
   .hero {padding-top:11svh}
   .preview {margin-top:13svh}
 }
@@ -155,7 +143,6 @@ dialog .under {display:table; margin:16px auto 0}
   .links {gap:18px}
   .tools {gap:12px}
   .split,.demo {grid-template-columns:1fr; gap:38px}
-  main .wrap {padding:70px 0; width:min(600px,89%)}
   .demo {margin-top:30px; gap:20px}
   .choices button {padding:10px 0 10px 20px}
   .choices strong {font-size:19px}
@@ -175,10 +162,9 @@ dialog .under {display:table; margin:16px auto 0}
   .brand {font-size:24px}
 }
 @media(max-width:540px) {
-  header {min-height:max(720px,100svh)}
-  .scenery {background-size:100% 100%,210% 100%; background-position:60% center}
+
   nav {height:72px; width:89%}
-  .hero {padding:clamp(33px,6svh,85px) 16px 120px}
+  .hero {padding:clamp(33px,6svh,85px) 16px 45px}
   h1 {font-size:clamp(69px,min(19vw,10.5svh),97px); line-height:.94}
   h1 span {display:block}
   .hero>p {font-size:15px; max-width:335px; margin-top:22px; text-wrap:pretty}
@@ -188,7 +174,6 @@ dialog .under {display:table; margin:16px auto 0}
   .preview {margin-top:clamp(44px,7.5svh,85px); width:94%}
   .message {margin-top:12px; min-height:4.2em; font-size:17px; line-height:1.4}
   .pill {scale:.9; transform-origin:left top}
-  .more {bottom:18px}
   .stage {padding:24px 14px}
   .sheet {padding:21px}
   .sheet p {font-size:17px; min-height:4.2em}
@@ -196,7 +181,6 @@ dialog .under {display:table; margin:16px auto 0}
   .center p {font-size:16px}
   dialog {padding:26px 22px}
   footer {flex-wrap:wrap; gap:13px}
-  footer .brand {width:100%; margin:0 auto 4px}
 }
 @media(max-width:365px) {
   .actions .button {font-size:13px; padding:0 11px; gap:4px}
@@ -208,9 +192,8 @@ dialog .under {display:table; margin:16px auto 0}
   *,*::before,*::after {transition:none!important; animation:none!important}
 }
 
-/* The original illustration also serves as the fallback without canvas. */
-.scenery, .stage, #download {isolation:isolate; overflow:hidden}
-.stage, #download {position:relative}
+/* Only the character canvas is visible on the solid page colour. */
+.scenery {isolation:isolate; overflow:hidden}
 .ascii {position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none}
 
 #menu {display:none}
@@ -218,7 +201,7 @@ dialog .under {display:table; margin:16px auto 0}
   nav {position:relative; z-index:2}
   #menu {display:flex}
   .tools {gap:8px}
-  .tools .round,.more,dialog .round {height:44px; width:44px}
+  .tools .round,dialog .round {height:44px; width:44px}
   .github {min-height:44px; padding-right:6px}
   .links.open {display:grid; gap:0; transform:none; right:0; left:auto; top:calc(100% - 4px); min-width:175px; padding:7px; border-radius:18px; background:var(--paper); box-shadow:0 10px 32px #00192e33}
   .links a {padding:12px 18px; border-radius:12px}
@@ -229,7 +212,6 @@ dialog .under {display:table; margin:16px auto 0}
   #rate {min-height:34px; margin:12px 0 18px}
   dialog {overscroll-behavior:contain; max-height:90svh}
   .price label {line-height:1.4}
-  #download {padding:62px 16px 155px}
 }
 @media(max-width:380px) {
   .github .small {display:none}
@@ -237,20 +219,65 @@ dialog .under {display:table; margin:16px auto 0}
   .brand {font-size:22px; gap:5px}
 }
 @media(max-width:540px) and (max-height:750px) {
-  header {min-height:100svh}
-  .hero {padding:18px 14px 95px}
+
+  .hero {padding:18px 14px 35px}
   h1 {font-size:clamp(57px,9.8svh,72px)}
   .hero>p {margin-top:16px}
   .preview {margin-top:36px; width:96%}
   .window {padding-bottom:31px}
   .message {font-size:16px}
-  .more {bottom:10px}
 }
 @media(max-height:580px) and (orientation:landscape) {
-  header {min-height:600px}
+
   nav {height:64px}
   .hero {padding:25px 16px 94px}
   h1 {font-size:clamp(48px,10vw,76px)}
   .preview {margin-top:42px}
-  .more {bottom:12px}
 }
+
+#info {width:min(970px,94%); max-height:90dvh; padding:46px 40px 18px; overscroll-behavior:contain}
+#info .wrap {width:100%; border:0}
+#info [hidden] {display:none}
+#info .demo {margin:24px 0 14px}
+#info .stage {padding:22px}
+#info .sheet {padding:22px}
+#info .sheet p {margin-bottom:12px}
+#info .fine {font-size:13px}
+#info footer {padding:16px 0 0; border-top:1px solid var(--rule); margin-top:22px}
+#info form {position:sticky; top:0; z-index:1; height:0}
+#info form .round {top:-34px; right:-28px; background:var(--panel)}
+@media(max-width:850px) {
+  #info {padding:44px 20px 12px}
+  #info form .round {top:-37px; right:-12px}
+  #info h2 {font-size:38px; padding-right:16px}
+  #info .demo,#info .split {gap:16px}
+  #info .choices {display:flex; gap:5px}
+  #info .choices button {border:1px solid var(--rule); border-radius:12px; padding:7px; text-align:center}
+  #info .choices button[aria-pressed=true] {background:var(--panel);border-color:var(--accent)}
+  #info .choices strong {font-size:14px; line-height:1.25}
+  #info .choices span {display:none}
+  #info .stage {padding:0}
+  #info .sheet {padding:16px}
+  #info .sheet p {min-height:2.8em; margin:6px 0; font-size:16px}
+  #info footer {padding:0; margin-top:12px}
+}
+@media(max-height:740px) and (min-width:541px) {
+  .hero {padding-top:4svh}
+  .preview {margin-top:7svh}
+}
+@media(max-height:460px) and (orientation:landscape) {
+  .hero {padding:0 14px 30px}
+  .hero>p {margin-top:12px; font-size:15px}
+  .actions {margin-top:14px}
+  .preview {margin-top:25px}
+  .preview .window {display:none}
+}
+@media(max-height:620px) and (max-width:540px) {
+  nav {height:60px}
+  .hero {padding:10px 12px 30px}
+  .preview {margin-top:24px}
+  .actions {margin-top:16px}
+  .hero>p {margin-top:12px}
+  .message {margin-top:7px}
+}
+#info footer a {display:flex; align-items:center}
