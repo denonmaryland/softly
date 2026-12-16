@@ -93,6 +93,13 @@ final class InstantTranscriber: SpeechBackend, @unchecked Sendable {
         }
     }
 
+    /// The command-line check exits immediately. Release Metal resources
+    /// before the library tears down its global device at process exit.
+    func unloadAndWait() async {
+        unload()
+        await withCheckedContinuation { done in queue.async { done.resume() } }
+    }
+
     // MARK: Streaming, used by DictationEngine
 
     func begin(vocabulary: [String]) {

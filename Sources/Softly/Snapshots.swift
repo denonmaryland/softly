@@ -196,6 +196,7 @@ enum TranscribeCheck {
             }
             guard status == .ready, let samples = readAudio(url) else {
                 print("not ready: \(status)")
+                await instant.unloadAndWait()
                 exit(1)
             }
             print(String(format: "load %.2f s on %@", Date().timeIntervalSince(started), instant.backend))
@@ -216,6 +217,7 @@ enum TranscribeCheck {
                 print(String(format: "CLEANED (%.3f s, model %@): %@", Date().timeIntervalSince(start),
                              T3Cleanup.shared.isLoaded ? "loaded" : "missing", cleaned))
             }
+            await instant.unloadAndWait()
             exit(0)
         }
         return true
