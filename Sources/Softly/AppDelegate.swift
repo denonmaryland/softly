@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.onPress = { [weak self] in self?.engine.press() }
         hotkeys.onRelease = { [weak self] in self?.engine.release() }
         hotkeys.onChord = { [weak self] in self?.engine.chord() }
-        hotkeys.onEscape = { [weak self] in self?.engine.escape() ?? false }
+        hotkeys.onEscape = { [weak self] in _ = self?.engine.escape() }
+        pill.onShowingChange = { [weak self] showing in self?.hotkeys.swallowEscape = showing }
         hotkeys.hotkey = state.hotkey
         state.applyHotkey = { [weak self] key in self?.hotkeys.hotkey = key }
         state.captureHotkey = { [weak self] in self?.captureHotkey() }

@@ -15,21 +15,34 @@ final class HotkeyMonitor {
     enum Capture { case key(Hotkey), unsupported, cancelled }
 
     var hotkey: Hotkey = .current {
-        didSet { triggerDown = false }
+        didSet { tapState.set { $0.hotkey = hotkey; $0.triggerDown = false } }
     }
     var onPress: () -> Void = {}
     var onRelease: () -> Void = {}
     var onChord: () -> Void = {}
-    /// Return true to swallow Esc.
-    var onEscape: () -> Bool = { false }
+    /// Called on the main thread when Esc is swallowed.
+    var onEscape: () -> Void = {}
+    /// Esc is swallowed (and onEscape called) only while this is true: the
+    /// pill is showing. Kept up to date by the delegate.
+    var swallowEscape = false {
+        didSet { tapState.set { $0.swallowEscape = swallowEscape } }
+    }
     /// While set, the next key pressed is handed here instead of dictating.
-    var onCapture: ((Capture) -> Void)?
+    var onCapture: ((Capture) -> Void)? {
+        didSet { tapState.set { $0.capturing = onCapture != nil } }
+    }
 
     private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    private var triggerDown = false
+    /// What the tap thread reads. The tap runs on its own thread so typing
+    /// anywhere on the Mac never waits for Softly's main thread.
+    private let tapState = TapState()
 
     var isRunning: Bool { tap != nil }
+
+    init() {
+        tapState.set { $0.hotkey = hotkey }
+        tapState.monitor = self
+    }
 
     /// Fails until Input Monitoring and Accessibility are granted.
     func start() -> Bool {
@@ -43,66 +56,107 @@ final class HotkeyMonitor {
             options: .defaultTap,
             eventsOfInterest: mask,
             callback: hotkeyTapCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
+            userInfo: Unmanaged.passUnretained(tapState).toOpaque()
         ) else { return false }
+        tapState.tap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
+        let thread = Thread {
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            CFRunLoopRun()
+        }
+        thread.name = "Softly hotkey tap"
+        thread.qualityOfService = .userInteractive
+        thread.start()
         self.tap = tap
-        self.source = source
         return true
     }
 
-    private func finishCapture(_ result: Capture) {
-        guard let capture = onCapture else { return }
-        onCapture = nil
-        DispatchQueue.main.async { capture(result) }
+    // Called on the main thread by the tap thread, never inside the tap.
+    fileprivate func deliver(_ event: TapEvent) {
+        switch event {
+        case .press: onPress()
+        case .release: onRelease()
+        case .chord: onChord()
+        case .escape: onEscape()
+        case .capture(let result):
+            guard let capture = onCapture else { return }
+            onCapture = nil
+            capture(result)
+        }
     }
 
-    private func trigger(_ down: Bool) {
-        guard down != triggerDown else { return }
-        triggerDown = down
-        let action = down ? onPress : onRelease
-        DispatchQueue.main.async { action() }
+    /// Shift, Caps Lock, Fn and the left-hand modifiers: not usable alone.
+    fileprivate static let otherModifiers: Set<Int64> = [55, 56, 57, 58, 59, 60, 63]
+}
+
+fileprivate enum TapEvent { case press, release, chord, escape, capture(HotkeyMonitor.Capture) }
+
+/// The tap thread's copy of what it needs, behind a lock. It decides on its
+/// own whether to swallow a key, then posts what happened to the main thread.
+private final class TapState: @unchecked Sendable {
+    struct Values {
+        var hotkey: Hotkey = .current
+        var capturing = false
+        var swallowEscape = false
+        var triggerDown = false
     }
 
-    /// Returns true to swallow the event. Press/release/chord are deferred so
-    /// starting the microphone never stalls system-wide typing in the tap.
-    fileprivate func handle(type: CGEventType, event: CGEvent) -> Bool {
-        let code = event.getIntegerValueField(.keyboardEventKeycode)
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+    private let lock = NSLock()
+    private var values = Values()
+    var tap: CFMachPort?
+    weak var monitor: HotkeyMonitor?
+
+    func set(_ change: (inout Values) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        change(&values)
+    }
+
+    private func post(_ event: TapEvent) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.monitor?.deliver(event) }
+        }
+    }
+
+    /// Returns true to swallow the event.
+    func handle(type: CGEventType, event: CGEvent) -> Bool {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return false
+        }
+        let code = event.getIntegerValueField(.keyboardEventKeycode)
+        lock.lock(); defer { lock.unlock() }
+        let hotkey = values.hotkey
+        switch type {
         case .flagsChanged:
-            if onCapture != nil {
+            if values.capturing {
                 if let key = Hotkey.with(keyCode: code), let mask = key.deviceMask {
-                    if event.flags.rawValue & mask != 0 { finishCapture(.key(key)) }
-                } else if Self.otherModifiers.contains(code) {
-                    finishCapture(.unsupported)
+                    if event.flags.rawValue & mask != 0 { values.capturing = false; post(.capture(.key(key))) }
+                } else if HotkeyMonitor.otherModifiers.contains(code) {
+                    values.capturing = false
+                    post(.capture(.unsupported))
                 }
-                break
+                return false
             }
-            guard let mask = hotkey.deviceMask, code == hotkey.keyCode else { break }
+            guard let mask = hotkey.deviceMask, code == hotkey.keyCode else { return false }
             trigger(event.flags.rawValue & mask != 0)
         case .keyDown:
-            if onCapture != nil {
-                if code == Self.escapeKeyCode { finishCapture(.cancelled) }
-                else if let key = Hotkey.with(keyCode: code), !key.isModifier { finishCapture(.key(key)) }
-                else { finishCapture(.unsupported) }
+            if values.capturing {
+                values.capturing = false
+                if code == HotkeyMonitor.escapeKeyCode { post(.capture(.cancelled)) }
+                else if let key = Hotkey.with(keyCode: code), !key.isModifier { post(.capture(.key(key))) }
+                else { post(.capture(.unsupported)) }
                 return true
             }
-            // Esc stays synchronous: it decides whether the key is swallowed.
-            if code == Self.escapeKeyCode, onEscape() {
+            if code == HotkeyMonitor.escapeKeyCode, values.swallowEscape {
+                post(.escape)
                 return true
             }
             if !hotkey.isModifier && code == hotkey.keyCode {
                 if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { trigger(true) }
                 return true
             }
-            if triggerDown {
-                let chord = onChord
-                DispatchQueue.main.async { chord() }
-            }
+            if values.triggerDown { post(.chord) }
         case .keyUp:
             if !hotkey.isModifier && code == hotkey.keyCode {
                 trigger(false)
@@ -114,11 +168,15 @@ final class HotkeyMonitor {
         return false
     }
 
-    /// Shift, Caps Lock, Fn and the left-hand modifiers: not usable alone.
-    private static let otherModifiers: Set<Int64> = [55, 56, 57, 58, 59, 60, 63]
+    /// Lock held by the caller.
+    private func trigger(_ down: Bool) {
+        guard down != values.triggerDown else { return }
+        values.triggerDown = down
+        post(down ? .press : .release)
+    }
 }
 
-/// The tap is installed on the main run loop, so callbacks arrive on the main thread.
+/// Runs on the tap's own thread.
 private func hotkeyTapCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,
@@ -126,7 +184,6 @@ private func hotkeyTapCallback(
     refcon: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
     guard let refcon else { return Unmanaged.passUnretained(event) }
-    let monitor = Unmanaged<HotkeyMonitor>.fromOpaque(refcon).takeUnretainedValue()
-    let swallow = MainActor.assumeIsolated { monitor.handle(type: type, event: event) }
-    return swallow ? nil : Unmanaged.passUnretained(event)
+    let state = Unmanaged<TapState>.fromOpaque(refcon).takeUnretainedValue()
+    return state.handle(type: type, event: event) ? nil : Unmanaged.passUnretained(event)
 }

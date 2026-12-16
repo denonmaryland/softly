@@ -42,6 +42,8 @@ final class PillModel: ObservableObject {
     var levelSource: () -> Double = { 0 }
     var onCancelClick: () -> Void = {}
     var onScreenChange: (Bool) -> Void = { _ in }
+    /// The pill came up or started going away (Esc is swallowed while it is up).
+    var onShowingChange: (Bool) -> Void = { _ in }
     /// Pointer location in pill coordinates, or nil when outside the panel.
     var pointerLocation: () -> CGPoint? = { nil }
 
@@ -75,6 +77,7 @@ final class PillModel: ObservableObject {
     func show() {
         let now = Self.now
         showing = true
+        onShowingChange(true)
         hideCheck += 1
         if !onScreen {
             onScreen = true
@@ -90,6 +93,7 @@ final class PillModel: ObservableObject {
         guard showing else { return }
         let now = Self.now
         showing = false
+        onShowingChange(false)
         previewing = false
         presence.animate(to: 0, duration: 0.18, curve: Curve.inCubic, now: now)
         surface.animate(to: 0, duration: 0.18, curve: Curve.inOutQuad, now: now)
